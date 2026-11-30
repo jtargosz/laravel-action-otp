@@ -13,7 +13,6 @@ use Jtargosz\ActionOtp\Contracts\ManagesCodes;
 use Jtargosz\ActionOtp\Http\Responses\DefaultVerifyResponse;
 use Jtargosz\ActionOtp\Support\OtpResult;
 use Jtargosz\ActionOtp\Support\OtpStatus;
-use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -100,7 +99,8 @@ abstract class Controller
     }
 
     /**
-     * Renders a view registered with ActionOtp::linkView() or confirmView().
+     * Renders the view registered with ActionOtp::linkView() or confirmView(),
+     * or the package page action-otp::{name}.
      *
      * @param  array<string, mixed>  $data
      */
@@ -108,11 +108,7 @@ abstract class Controller
     {
         $key = 'action-otp.view.'.$name;
 
-        if (! app()->bound($key)) {
-            throw new LogicException("No {$name} view registered. Call ActionOtp::{$name}View() in a service provider.");
-        }
-
-        $view = app($key);
+        $view = app()->bound($key) ? app($key) : 'action-otp::'.$name;
 
         $rendered = is_string($view) ? view($view, $data) : $view($request, $data);
 

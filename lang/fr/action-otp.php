@@ -19,4 +19,15 @@ return [
         'button' => 'Confirmer',
         'ignore' => 'Si ce n’était pas toi, ignore ce message.',
     ],
+    'ui' => [
+        'link_title' => 'Confirme ta demande',
+        'link_intro' => 'Appuie sur le bouton pour confirmer.',
+        'link_button' => 'Confirmer',
+        'confirm_title' => 'Saisis ton code',
+        'confirm_intro' => 'Nous t\'avons envoyé un code de vérification. Saisis-le pour continuer.',
+        'code_label' => 'Code de vérification',
+        'submit' => 'Continuer',
+        'resend' => 'Envoyer un nouveau code',
+        'resend_in' => 'Nouveau code dans :seconds s',
+    ],
 ];

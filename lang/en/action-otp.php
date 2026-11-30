@@ -19,4 +19,15 @@ return [
         'button' => 'Confirm',
         'ignore' => 'If you did not request this, you can ignore this message.',
     ],
+    'ui' => [
+        'link_title' => 'Confirm your request',
+        'link_intro' => 'Press the button below to confirm.',
+        'link_button' => 'Confirm',
+        'confirm_title' => 'Enter your code',
+        'confirm_intro' => 'We sent you a verification code. Enter it to continue.',
+        'code_label' => 'Verification code',
+        'submit' => 'Continue',
+        'resend' => 'Send a new code',
+        'resend_in' => 'Send a new code in :seconds s',
+    ],
 ];

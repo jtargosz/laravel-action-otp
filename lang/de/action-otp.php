@@ -19,4 +19,15 @@ return [
         'button' => 'Bestätigen',
         'ignore' => 'Wenn du das nicht warst, ignoriere diese Nachricht.',
     ],
+    'ui' => [
+        'link_title' => 'Anfrage bestätigen',
+        'link_intro' => 'Klicke auf die Schaltfläche, um zu bestätigen.',
+        'link_button' => 'Bestätigen',
+        'confirm_title' => 'Code eingeben',
+        'confirm_intro' => 'Wir haben dir einen Bestätigungscode gesendet. Gib ihn ein, um fortzufahren.',
+        'code_label' => 'Bestätigungscode',
+        'submit' => 'Weiter',
+        'resend' => 'Neuen Code senden',
+        'resend_in' => 'Neuer Code in :seconds s',
+    ],
 ];

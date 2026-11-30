@@ -101,6 +101,28 @@ class ConfirmMiddlewareTest extends HttpTestCase
         $this->assertTrue($result->payload);
     }
 
+    public function test_default_confirm_page_works_without_a_registered_view(): void
+    {
+        $this->app->forgetInstance('action-otp.view.confirm');
+
+        $this->get('/settings')->assertRedirect('/otp/confirm');
+
+        $this->get('/otp/confirm')
+            ->assertOk()
+            ->assertSee('<html lang="en">', false)
+            ->assertSee('action="http://localhost/otp/confirm"', false)
+            ->assertSee('action="http://localhost/otp/confirm/resend"', false)
+            ->assertSee('autocomplete="one-time-code"', false)
+            ->assertSee('data-seconds="30"', false)
+            ->assertSee('Enter your code');
+
+        $this->from('/otp/confirm')->post('/otp/confirm', ['code' => '000000'])->assertRedirect('/otp/confirm');
+        $this->get('/otp/confirm')->assertSee('Code does not match.');
+
+        $this->post('/otp/confirm', ['code' => self::CODE])->assertRedirect('/settings');
+        $this->get('/settings')->assertOk();
+    }
+
     public function test_code_is_sent_once_per_session(): void
     {
         $this->get('/otp/confirm')->assertOk();

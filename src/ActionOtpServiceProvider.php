@@ -4,6 +4,7 @@ namespace Jtargosz\ActionOtp;
 
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Jtargosz\ActionOtp\Console\MakeOtpActionCommand;
@@ -49,6 +50,7 @@ class ActionOtpServiceProvider extends ServiceProvider
     {
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'action-otp');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'action-otp');
+        Blade::componentNamespace('Jtargosz\\ActionOtp\\View\\Components', 'action-otp');
 
         RateLimiter::for('action-otp', fn (Request $request) => Limit::perMinute(
             max(1, (int) config('action-otp.rate_limit', 10))

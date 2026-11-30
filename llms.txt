@@ -1,6 +1,6 @@
 # laravel-action-otp
 
-Confirm any action with a one-time code sent by mail or SMS. Package jtargosz/laravel-action-otp 2.x, PHP 8.3+, Laravel 13. Facade Jtargosz\ActionOtp\Facades\ActionOtp. Not TOTP, not passkeys, not a ready-made login screen. Full docs: README.md.
+Confirm any action with a one-time code sent by mail or SMS. Package jtargosz/laravel-action-otp 2.x, PHP 8.3+, Laravel 12 or 13. Facade Jtargosz\ActionOtp\Facades\ActionOtp. Not TOTP, not passkeys, not a ready-made login screen. Full docs: README.md.
 
 ## Install
 
@@ -54,14 +54,20 @@ API client: $token = ActionOtp::to($email)->for('login')->send($action, $user)->
 
 new Jtargosz\ActionOtp\Validation\ValidOtpCode($identifier, $purpose = 'default', $challenge = null)
 
+## UI components
+
+<x-action-otp::code-input :action="App\OtpActions\RegisterUserAction::class" />   one field, autocomplete=one-time-code, maxlength/inputmode from the action attributes or config, shows the code error. Props: name='code', id, label ('' hides), format, length, action.
+<x-action-otp::resend action="/otp/resend" :identifier="$email" purpose="register" />   POST form, hidden identifier/purpose/challenge when given, countdown of send_cooldown (seconds prop), nonce prop for CSP.
+Views publish tag: action-otp-views.
+
 ## Routes (optional)
 
 ActionOtp::routes($prefix = 'otp', $middleware = ['web']):
 POST otp/verify (identifier, code, purpose, challenge), POST otp/resend (identifier, purpose, challenge), GET/POST otp/link (signed magic link), GET/POST otp/confirm and POST otp/confirm/resend (auth, otp.confirm).
 ActionOtp::identifyUsing(fn (Request $r) => $r->session()->get('login.email')) takes the identifier for verify/resend from the server; the request field is ignored, null answers empty.
 JSON: {status, message} with 200, 409 device_mismatch, 422, 429. Replace by binding Contracts\VerifyResponse.
-Magic link: config link.enabled, ActionOtp::linkView('view') with data url, purpose. GET shows the page, POST verifies.
-otp.confirm middleware: ActionOtp::confirmView('view') with data submitUrl, resendUrl. ActionOtp::confirmUsing(fn ($user) => $user->phone). JSON 423 when unconfirmed. RequireOtpConfirmation::using($route, $seconds).
+Magic link: config link.enabled. GET shows a default page (override with ActionOtp::linkView('view'), data url, purpose), POST verifies.
+otp.confirm middleware: default page with code field and resend button; override with ActionOtp::confirmView('view'), data submitUrl, resendUrl. ActionOtp::confirmUsing(fn ($user) => $user->phone). JSON 423 when unconfirmed. RequireOtpConfirmation::using($route, $seconds).
 
 ## Notifications
 

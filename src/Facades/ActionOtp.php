@@ -54,8 +54,9 @@ class ActionOtp extends Facade
     }
 
     /**
-     * View for the magic link page. A string is a view name, a callable gets
-     * (Request $request, array $data). Data: url (POST target), purpose.
+     * Replaces the default magic link page (action-otp::link). A string is a
+     * view name, a callable gets (Request $request, array $data).
+     * Data: url (POST target), purpose.
      */
     public static function linkView(string|Closure $view): void
     {
@@ -63,7 +64,8 @@ class ActionOtp extends Facade
     }
 
     /**
-     * View for the otp.confirm page. Data: submitUrl, resendUrl.
+     * Replaces the default otp.confirm page (action-otp::confirm).
+     * Data: submitUrl, resendUrl.
      */
     public static function confirmView(string|Closure $view): void
     {

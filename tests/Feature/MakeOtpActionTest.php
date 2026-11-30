@@ -23,6 +23,15 @@ class MakeOtpActionTest extends TestCase
             $contents = (string) file_get_contents($path);
             $this->assertStringContainsString('namespace App\OtpActions;', $contents);
             $this->assertStringContainsString('class InviteUserAction implements VerifiableAction', $contents);
+
+            file_put_contents($path, 'edited');
+
+            $this->artisan('make:otp-action', ['name' => 'InviteUserAction']);
+            $this->assertSame('edited', file_get_contents($path));
+
+            $this->artisan('make:otp-action', ['name' => 'InviteUserAction', '--force' => true])
+                ->assertSuccessful();
+            $this->assertStringContainsString('class InviteUserAction', (string) file_get_contents($path));
         } finally {
             if (file_exists($path)) {
                 unlink($path);

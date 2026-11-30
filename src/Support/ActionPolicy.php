@@ -45,7 +45,22 @@ final class ActionPolicy
 
     public static function from(VerifiableAction $action): self
     {
-        $read = self::$attributes[$action::class] ??= self::read($action::class);
+        return self::forClass($action::class);
+    }
+
+    /**
+     * Same as from(), for an action class name, e.g. to render a matching
+     * code field before any code is sent.
+     *
+     * @throws InvalidArgumentException when the class is not a VerifiableAction
+     */
+    public static function forClass(string $class): self
+    {
+        if (! is_a($class, VerifiableAction::class, true)) {
+            throw new InvalidArgumentException("[{$class}] does not implement VerifiableAction.");
+        }
+
+        $read = self::$attributes[$class] ??= self::read($class);
 
         $notification = $read['notification'] ?? (string) config('action-otp.notification');
 

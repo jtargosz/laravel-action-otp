@@ -26,7 +26,7 @@ class MakeOtpActionCommand extends GeneratorCommand
     protected function getOptions(): array
     {
         return [
-            ['force', null, InputOption::VALUE_NONE, 'Create the class even if it exists'],
+            new InputOption('force', null, InputOption::VALUE_NONE, 'Create the class even if it exists'),
         ];
     }
 }

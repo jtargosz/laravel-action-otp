@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.2.0 - 2026-11-30
+
+Added:
+
+- Laravel 12 support (tested on 12.71 and later, PHP 8.3 to 8.5)
+- `<x-action-otp::code-input>`: one-time-code field with `maxlength`, `inputmode` and `pattern` from the action's attributes or the config, and the validation error
+- `<x-action-otp::resend>`: resend form whose button counts down the send cooldown, with a `nonce` prop for CSP
+- Default pages for the magic link and `otp.confirm`, translated in all 8 languages (`ui.*` keys)
+- `ActionPolicy::forClass()` reads the code settings of an action class
+
+Changed:
+
+- A missing `linkView()` or `confirmView()` no longer throws, the default page is used
+- `make:otp-action` declares `--force` as an `InputOption`
+
 ## 2.1.0 - 2026-10-24
 
 Added:

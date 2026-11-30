@@ -4,7 +4,7 @@
 [![Latest version](https://img.shields.io/packagist/v/jtargosz/laravel-action-otp.svg)](https://packagist.org/packages/jtargosz/laravel-action-otp)
 [![Downloads](https://img.shields.io/packagist/dt/jtargosz/laravel-action-otp.svg)](https://packagist.org/packages/jtargosz/laravel-action-otp)
 [![PHP version](https://img.shields.io/packagist/php-v/jtargosz/laravel-action-otp.svg)](https://packagist.org/packages/jtargosz/laravel-action-otp)
-[![Laravel 13](https://img.shields.io/badge/laravel-13-FF2D20.svg)](https://laravel.com/docs/13.x)
+[![Laravel 12 | 13](https://img.shields.io/badge/laravel-12%20%7C%2013-FF2D20.svg)](https://laravel.com/docs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Confirm any action with a one-time code.** You describe the work in an action class, send a code by mail or SMS, and the action runs exactly once, only after the right code comes back.
@@ -26,7 +26,8 @@ $result = ActionOtp::to($email)->for('password-reset')->verify($code);
 - `handle()` runs exactly once, only after a correct code. Nothing is created or changed before that.
 - Each code is bound to the browser session or API token that asked for it, see [Security](#security).
 - No database tables. Codes live in cache, with throttling, lockout, cooldown and expiry built in.
-- Per action attributes, `ActionOtp::fake()`, optional routes with a magic link and an `otp.confirm` middleware, mail in 8 languages.
+- Blade components for the code field and resend button, optional routes with ready pages for a magic link and an `otp.confirm` middleware.
+- Per action attributes, `ActionOtp::fake()` for tests, mail in 8 languages.
 
 ## Alternatives
 
@@ -36,14 +37,14 @@ $result = ActionOtp::to($email)->for('password-reset')->verify($code);
 | What runs after the code | Your action class | Login | Login | Nothing, you decide |
 | Storage | Cache | Database | Database | Cache |
 | Bound to | Session or challenge token | IP and user agent | Session | Nothing |
-| UI | None, Blade examples below | Livewire component | Starter kit pages | None |
+| UI | Blade components and default pages | Livewire component | Starter kit pages | None |
 
 This is not TOTP (authenticator apps) and not a replacement for passkeys.
 
 ## Requirements
 
 - PHP 8.3, 8.4 or 8.5
-- Laravel 13
+- Laravel 12 or 13
 - A persistent cache driver (file, database, redis, memcached). The array driver loses codes between requests, the null driver disables the package. The database driver needs the `cache_locks` table next to the `cache` table.
 - Sessions for browser flows. API clients use the challenge token instead.
 
@@ -319,17 +320,26 @@ $request->validate([
 
 The third argument takes a challenge for API clients. The rule uses `peek()`: the code stays valid for `verify()`, but a wrong code counts as an attempt.
 
-The code field. `autocomplete="one-time-code"` lets browsers offer the code from SMS:
+## UI components
+
+Two Blade components, no JavaScript framework needed:
 
 ```blade
-<label for="code">{{ __('Verification code') }}</label>
-<input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
-       pattern="[0-9]*" maxlength="6" required aria-describedby="code-help">
-<p id="code-help">{{ __('We sent it to your email.') }}</p>
-@error('code') <p role="alert">{{ $message }}</p> @enderror
+<form method="POST" action="/register/verify">
+    @csrf
+    <input type="hidden" name="email" value="{{ $email }}">
+    <x-action-otp::code-input :action="App\OtpActions\RegisterUserAction::class" class="your-input-class" />
+    <button type="submit">Verify</button>
+</form>
+
+<x-action-otp::resend action="/otp/resend" :identifier="$email" purpose="register" />
 ```
 
-For `alpha` or `alphanumeric` codes drop `inputmode` and `pattern`.
+`code-input` renders a label and one text field with `autocomplete="one-time-code"`, so browsers offer the code from SMS. `maxlength`, `inputmode` and `pattern` follow the action's `#[CodeFormat]` and `#[CodeLength]`, or the config when there is no `action`. It shows the `code` validation error with `aria-invalid`. Props: `name` (default `code`), `id`, `label` (`""` hides it), `format`, `length`, `action`. Other attributes go to the input.
+
+`resend` renders a POST form with hidden `identifier`, `purpose` and `challenge` fields when given. The button counts down `send_cooldown` seconds (`seconds` prop), the server enforces the cooldown anyway. With a strict Content Security Policy pass `nonce="{{ Vite::cspNonce() }}"`. Without JavaScript the button is always enabled.
+
+Publish the views to restyle them: `php artisan vendor:publish --tag=action-otp-views`.
 
 ## Routes, magic link and otp.confirm
 
@@ -346,9 +356,9 @@ ActionOtp::routes(); // prefix "otp", middleware ["web"]
 | --- | --- | --- |
 | `POST /otp/verify` | `action-otp.verify` | `identifier`, `code`, `purpose`, `challenge` |
 | `POST /otp/resend` | `action-otp.resend` | `identifier`, `purpose`, `challenge` |
-| `GET /otp/link` | `action-otp.link` | signed, shows the link view |
+| `GET /otp/link` | `action-otp.link` | signed, shows the link page |
 | `POST /otp/link` | `action-otp.link.store` | signed, verifies |
-| `GET /otp/confirm` | `action-otp.confirm` | auth, sends a code once per session and shows the confirm view |
+| `GET /otp/confirm` | `action-otp.confirm` | auth, sends a code once per session and shows the confirm page |
 | `POST /otp/confirm` | `action-otp.confirm.store` | auth, `code` |
 | `POST /otp/confirm/resend` | `action-otp.confirm.resend` | auth |
 
@@ -365,7 +375,7 @@ Responses: JSON requests get `{status, message}` with 200, 409 (`device_mismatch
 
 ### Magic link
 
-Set `ACTION_OTP_LINK=true`, register the routes and a view. The default mail then shows a button next to the code.
+Set `ACTION_OTP_LINK=true` and register the routes. The default mail then shows a button next to the code, and the link opens a small confirmation page. To use your own page:
 
 ```php
 // AppServiceProvider::boot()
@@ -397,25 +407,22 @@ use Jtargosz\ActionOtp\Http\Middleware\RequireOtpConfirmation;
 Route::post('/billing', BillingController::class)->middleware(['auth', RequireOtpConfirmation::using(null, 300)]);
 ```
 
+`/otp/confirm` shows a default page with the code field and a resend button. Both are optional to change:
+
 ```php
 // AppServiceProvider::boot()
-ActionOtp::confirmView('auth.otp-confirm');
-ActionOtp::confirmUsing(fn ($user) => $user->phone); // optional, default: email, then user id
+ActionOtp::confirmView('auth.otp-confirm'); // your own page
+ActionOtp::confirmUsing(fn ($user) => $user->phone); // default: email, then user id
 ```
 
 ```blade
 {{-- resources/views/auth/otp-confirm.blade.php --}}
 <form method="POST" action="{{ $submitUrl }}">
     @csrf
-    <label for="code">{{ __('Code we just sent you') }}</label>
-    <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required>
-    @error('code') <p role="alert">{{ $message }}</p> @enderror
+    <x-action-otp::code-input :action="Jtargosz\ActionOtp\Actions\ConfirmSession::class" />
     <button type="submit">{{ __('Confirm') }}</button>
 </form>
-<form method="POST" action="{{ $resendUrl }}">
-    @csrf
-    <button type="submit">{{ __('Send a new code') }}</button>
-</form>
+<x-action-otp::resend :action="$resendUrl" />
 ```
 
 Unconfirmed JSON requests get 423, browser requests are redirected to `/otp/confirm`. After a correct code (or the magic link, when enabled) the confirmation lasts `confirm_timeout` seconds (default 900). Only GET requests are remembered as the intended URL, same as Laravel's `password.confirm`.

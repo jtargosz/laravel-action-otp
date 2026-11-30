@@ -19,4 +19,15 @@ return [
         'button' => 'Bevestigen',
         'ignore' => 'Heb je dit niet aangevraagd? Negeer dan dit bericht.',
     ],
+    'ui' => [
+        'link_title' => 'Bevestig je verzoek',
+        'link_intro' => 'Klik op de knop om te bevestigen.',
+        'link_button' => 'Bevestigen',
+        'confirm_title' => 'Voer je code in',
+        'confirm_intro' => 'We hebben je een verificatiecode gestuurd. Voer die in om verder te gaan.',
+        'code_label' => 'Verificatiecode',
+        'submit' => 'Doorgaan',
+        'resend' => 'Nieuwe code sturen',
+        'resend_in' => 'Nieuwe code over :seconds s',
+    ],
 ];

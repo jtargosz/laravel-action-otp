@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\URL;
 use Jtargosz\ActionOtp\Facades\ActionOtp;
 use Jtargosz\ActionOtp\Support\Keys;
 use Jtargosz\ActionOtp\Tests\HttpTestCase;
-use LogicException;
 
 class MagicLinkTest extends HttpTestCase
 {
@@ -128,16 +127,31 @@ class MagicLinkTest extends HttpTestCase
         $this->postJson($this->link())->assertOk();
     }
 
-    public function test_link_page_without_a_view_explains_itself(): void
+    public function test_default_link_page_posts_to_the_signed_url(): void
     {
         $this->app->forgetInstance('action-otp.view.link');
-        $this->withoutExceptionHandling();
         $this->start();
+        $link = $this->link();
 
-        $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('ActionOtp::linkView()');
+        $this->get($link)
+            ->assertOk()
+            ->assertSee('<form method="POST" action="'.e($link).'">', false)
+            ->assertSee('name="_token"', false)
+            ->assertSee('Confirm your request');
 
-        $this->get($this->link());
+        $this->post($link)->assertRedirect('/');
+    }
+
+    public function test_default_link_page_shows_the_error_after_a_failed_post(): void
+    {
+        $this->app->forgetInstance('action-otp.view.link');
+        $this->start();
+        $link = $this->link();
+
+        $this->flushSession();
+
+        $this->from($link)->post($link)->assertRedirect($link);
+        $this->get($link)->assertSee('Open this link in the browser where you requested the code');
     }
 
     public function test_string_view_name_is_rendered(): void
