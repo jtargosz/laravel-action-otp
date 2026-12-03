@@ -341,6 +341,8 @@ Two Blade components, no JavaScript framework needed:
 
 Publish the views to restyle them: `php artisan vendor:publish --tag=action-otp-views`.
 
+Using Filament? [filament-action-otp](https://github.com/jtargosz/filament-action-otp) adds `->requiresOtp()` to delete, export and bulk actions.
+
 ## Routes, magic link and otp.confirm
 
 Optional. Register the routes in `routes/web.php`:
