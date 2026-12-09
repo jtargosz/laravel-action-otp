@@ -24,6 +24,7 @@ use Jtargosz\ActionOtp\Support\Keys;
 use Jtargosz\ActionOtp\Support\OtpMessage;
 use Jtargosz\ActionOtp\Support\OtpResult;
 use Jtargosz\ActionOtp\Support\OtpStatus;
+use Jtargosz\ActionOtp\Support\RollbackSafe;
 use LogicException;
 use Throwable;
 
@@ -383,12 +384,15 @@ class CodeManager implements ManagesCodes
 
     /**
      * The code is consumed before handle() runs, so a throwing action never
-     * leaves a reusable code behind.
+     * leaves a reusable code behind. That holds when the caller's database
+     * transaction rolls back too, see RollbackSafe.
      */
     protected function consume(string $challengeHash): void
     {
-        $this->forget($challengeHash);
-        $this->throttle->reset($this->needHash());
+        RollbackSafe::run(function () use ($challengeHash): void {
+            $this->forget($challengeHash);
+            $this->throttle->reset($this->needHash());
+        });
     }
 
     /**

@@ -9,6 +9,8 @@
 
 **Confirm any action with a one-time code.** You describe the work in an action class, send a code by mail or SMS, and the action runs exactly once, only after the right code comes back.
 
+> Using Filament? [filament-action-otp](https://github.com/jtargosz/filament-action-otp) is built on this package and adds `->requiresOtp()` to any Filament action: `DeleteAction::make()->requiresOtp()`.
+
 > Building with an AI assistant? The full API in plain text lives in [`llms.txt`](llms.txt). Point your agent at that file first.
 
 Typical uses: registration without half-created users, password reset, email or phone change, login 2FA, "type the code to delete your account".
@@ -44,8 +46,9 @@ This is not TOTP (authenticator apps) and not a replacement for passkeys.
 ## Requirements
 
 - PHP 8.3, 8.4 or 8.5
-- Laravel 12 or 13
-- A persistent cache driver (file, database, redis, memcached). The array driver loses codes between requests, the null driver disables the package. The database driver needs the `cache_locks` table next to the `cache` table.
+- Laravel 12.32 or later, or Laravel 13
+- A persistent cache driver (file, database, redis, memcached). The array driver loses codes between requests, the null driver disables the package. The database driver needs the `cache_locks` table next to the `cache` table. Any `cache.serializable_classes` setting works, including the `false` of the Laravel 13 skeleton.
+- `APP_KEY`: pending records are encrypted with it.
 - Sessions for browser flows. API clients use the challenge token instead.
 
 ## Install
@@ -489,7 +492,7 @@ class CodeSms extends Notification
 
 </details>
 
-Keep actions serializable. Most cache drivers serialize records, so avoid closures in action properties. If the action holds an Eloquent model, use the `SerializesModels` trait so `handle()` works on fresh data.
+Keep actions serializable. Each record is serialized and encrypted before it goes into the cache (except with the array store), so avoid closures in action properties. If the action holds an Eloquent model, use the `SerializesModels` trait so `handle()` works on fresh data.
 
 ## Config
 
@@ -522,7 +525,8 @@ File `config/action-otp.php`:
 - A missing or wrong challenge returns `empty` and does not count as an attempt. Wrong codes do count per identifier, whichever session they come from, and sends share one cooldown per identifier. So someone who can start a flow for an identifier can trigger its lockout or cooldown (not bypass it). Protect your send routes with Laravel rate limiting. The examples in this file ship with `throttle` middleware, keep it or tighten it.
 - The package `verify` and `resend` routes trust the `identifier` from the request unless you register `ActionOtp::identifyUsing()`. If these routes are public, take the identifier from the session or the logged-in user instead.
 - Statuses tell `empty` apart from `mismatch`. Within one session this shows whether a code is pending. If that matters, map both to one message.
-- The pending action waits in cache until verified, including any data you pass to it. Treat the cache as trusted storage, keep `ttl_minutes` short and hash passwords before they go into an action.
+- The pending action waits in cache until verified, including any data you pass to it. Each record (code, action and notifiable) is encrypted with `APP_KEY`, and one that fails decryption reads as `empty`, so the cache never unserializes data it did not get from the package. Anyone with `APP_KEY` can still read and forge records, like queued jobs that implement `ShouldBeEncrypted`. Keep `ttl_minutes` short and hash passwords before they go into an action. After a key rotation, pending codes stay valid while the old key is in `APP_PREVIOUS_KEYS`.
+- Wrong tries, the lockout, the send cooldown and a used code survive a database rollback. With the database cache store, cache writes join the app's open transaction, for example one around a Filament action or a form request. The package writes them again once that transaction rolls back, so a failed validation cannot undo a wrong try. Other `CodeFailed` listeners that write to the database get rolled back as usual.
 - The default `CodeMail` never puts the action into the queue payload and is encrypted on the queue. Events carry no code and no action.
 - The magic link GET page consumes nothing, only the POST does, and it is signed and expires with the code.
 - `#[AnyDevice]` removes the session binding for that action. Read the warning in [Per action settings](#per-action-settings).

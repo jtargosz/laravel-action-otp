@@ -1,5 +1,13 @@
 # Upgrade guide
 
+## 2.2 to 2.3
+
+- Laravel 12 apps need 12.32 or later. Laravel 13 is unchanged.
+- Pending codes from 2.2 are not read after the upgrade: the cache now holds each record encrypted. Users with a code in flight request a new one.
+- `APP_KEY` must be set, which every Laravel app already does. Rotating it invalidates pending codes unless the old key stays in `APP_PREVIOUS_KEYS` for `ttl_minutes`.
+- If you allowlisted the package classes in `cache.serializable_classes` as a workaround, you can remove them.
+- Custom `StoresCodes` vaults are unaffected. They still receive the record array, and storing it safely is up to them.
+
 ## 1.x to 2.0
 
 Plan a short maintenance window: pending codes from 1.x use a different cache layout and are not read by 2.0. Users with a code in flight request a new one.

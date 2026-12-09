@@ -1,0 +1,118 @@
+<?php
+
+namespace Jtargosz\ActionOtp\Tests\Feature;
+
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Jtargosz\ActionOtp\Facades\ActionOtp;
+use Jtargosz\ActionOtp\Support\OtpStatus;
+use Jtargosz\ActionOtp\Tests\TestCase;
+
+/**
+ * The database cache store on the app connection, so cache writes join the
+ * transactions of the test. Like a Filament action with databaseTransaction()
+ * that rolls back when the code field fails validation.
+ */
+class RollbackTest extends TestCase
+{
+    protected function getEnvironmentSetUp($app): void
+    {
+        parent::getEnvironmentSetUp($app);
+
+        $app['config']->set('database.default', 'testing');
+        $app['config']->set('cache.default', 'database');
+        $app['config']->set('cache.stores.database.connection', null);
+        $app['config']->set('cache.stores.database.lock_connection', null);
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Schema::create('cache', function (Blueprint $table): void {
+            $table->string('key')->primary();
+            $table->mediumText('value');
+            $table->bigInteger('expiration')->index();
+        });
+
+        Schema::create('cache_locks', function (Blueprint $table): void {
+            $table->string('key')->primary();
+            $table->string('owner');
+            $table->bigInteger('expiration')->index();
+        });
+
+        $this->noBrowser();
+        $this->fixCode(self::CODE);
+    }
+
+    public function test_wrong_tries_count_when_the_transaction_rolls_back(): void
+    {
+        $otp = ActionOtp::to('ann@example.com')->withChallenge($this->sendCode('ann@example.com')->challenge);
+
+        for ($i = 0; $i < 3; $i++) {
+            DB::beginTransaction();
+            $this->assertSame(OtpStatus::Mismatch, $otp->peek('000000')->status);
+            DB::rollBack();
+        }
+
+        $this->assertSame(3, $this->tries('ann@example.com'));
+        $this->assertSame(OtpStatus::Throttled, $otp->verify(self::CODE)->status);
+    }
+
+    public function test_wrong_tries_count_when_a_savepoint_and_its_transaction_roll_back(): void
+    {
+        $otp = ActionOtp::to('ann@example.com')->withChallenge($this->sendCode('ann@example.com')->challenge);
+
+        DB::beginTransaction();
+        DB::beginTransaction();
+
+        for ($i = 0; $i < 3; $i++) {
+            $otp->peek('000000');
+        }
+
+        DB::rollBack();
+        $this->assertSame(3, $this->tries('ann@example.com'));
+
+        DB::rollBack();
+        $this->assertSame(3, $this->tries('ann@example.com'));
+
+        $this->assertSame(OtpStatus::Throttled, $otp->verify(self::CODE)->status);
+    }
+
+    public function test_a_committed_try_counts_once(): void
+    {
+        $otp = ActionOtp::to('ann@example.com')->withChallenge($this->sendCode('ann@example.com')->challenge);
+
+        DB::beginTransaction();
+        DB::beginTransaction();
+        $otp->peek('000000');
+        DB::rollBack();
+        DB::commit();
+
+        DB::transaction(fn () => $otp->peek('000000'));
+
+        $this->assertSame(2, $this->tries('ann@example.com'));
+    }
+
+    public function test_a_used_code_stays_used_when_the_transaction_rolls_back(): void
+    {
+        $otp = ActionOtp::to('ann@example.com')->withChallenge($this->sendCode('ann@example.com')->challenge);
+
+        DB::beginTransaction();
+        $this->assertTrue($otp->verify(self::CODE)->ok());
+        DB::rollBack();
+
+        $this->assertSame(OtpStatus::Empty, $otp->peek(self::CODE)->status);
+        $this->assertSame(OtpStatus::Empty, $otp->verify(self::CODE)->status);
+    }
+
+    public function test_the_send_cooldown_survives_a_rollback(): void
+    {
+        DB::beginTransaction();
+        $this->assertSame(OtpStatus::Sent, $this->sendCode('ann@example.com')->status);
+        DB::rollBack();
+
+        $this->assertSame(OtpStatus::Throttled, $this->sendCode('ann@example.com')->status);
+    }
+}

@@ -7,11 +7,15 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Jtargosz\ActionOtp\Support\Keys;
+use Jtargosz\ActionOtp\Support\RollbackSafe;
 
 /**
  * Per identifier attempt counter, lockout, send cooldown and the slot lock
  * that serializes every operation on one identifier. Shared by all purposes
  * and challenges of that identifier.
+ *
+ * Wrong tries and the cooldown survive a rollback of a database transaction
+ * that the cache store writes into, see RollbackSafe.
  */
 class Throttle
 {
@@ -34,6 +38,11 @@ class Throttle
     }
 
     public function hit(string $identifierHash): void
+    {
+        RollbackSafe::run(fn () => $this->countTry($identifierHash));
+    }
+
+    protected function countTry(string $identifierHash): void
     {
         $key = Keys::identifier($identifierHash, ':tries');
         $max = (int) config('action-otp.max_attempts', 5);
@@ -70,7 +79,8 @@ class Throttle
         $cooldown = (int) config('action-otp.send_cooldown', 30);
 
         if ($cooldown > 0) {
-            Cache::put(Keys::identifier($identifierHash, ':sent_at'), true, Carbon::now()->addSeconds($cooldown));
+            // The code went out, so a rollback must not lift the cooldown.
+            RollbackSafe::run(fn () => Cache::put(Keys::identifier($identifierHash, ':sent_at'), true, Carbon::now()->addSeconds($cooldown)));
         }
     }
 

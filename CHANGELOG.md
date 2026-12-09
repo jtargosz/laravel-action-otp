@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.3.0 - 2026-12-09
+
+Security fixes:
+
+- Wrong tries, the lockout and the send cooldown survive a database rollback. With the database cache store on the app connection, a transaction that rolled back (for example a Filament action with `databaseTransaction()` whose code field failed validation) undid every wrong try, so `max_attempts` never locked
+- A used code stays used when the caller's transaction rolls back after `verify()`. Before, an action that threw inside a transaction brought its code back
+- Records in the cache are encrypted with `APP_KEY`. The code, the action and the notifiable are no longer readable in the cache, and a record written to the cache by anyone else fails closed
+
+Fixed:
+
+- Codes work with `cache.serializable_classes` set to `false`, as in the Laravel 13 skeleton. Before, every code read as `empty` on the file, database and redis stores
+
+Changed:
+
+- Laravel 12 apps need 12.32 or later, which can run callbacks after a rollback
+- `illuminate/encryption` is a direct dependency
+- Pending codes from 2.2 are not read after the upgrade, see [UPGRADE.md](UPGRADE.md)
+
 ## 2.2.0 - 2026-11-30
 
 Added:
