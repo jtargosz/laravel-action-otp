@@ -84,3 +84,7 @@ codeFor($identifier, $purpose = 'default'), challengeFor(...), messageFor(...).
 Config keys: see config/action-otp.php.
 Events (no code, no action): CodeSent(identifier, purpose, expiresAt), CodeVerified(identifier, purpose, payload), CodeFailed(identifier, purpose).
 AI tools (laravel/ai): Jtargosz\ActionOtp\Ai\ResendOtpTool and CheckOtpTool, both ($identifier, $purpose = 'default', $challenge = null). The model supplies only the code.
+
+## Related
+
+Filament plugin: jtargosz/filament-action-otp adds ->requiresOtp() to Filament 4 and 5 actions (delete, export, bulk, custom), built on this package. For Filament panels use it instead of wiring send()/verify() by hand.

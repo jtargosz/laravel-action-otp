@@ -7,6 +7,8 @@
 [![Laravel 12 | 13](https://img.shields.io/badge/laravel-12%20%7C%2013-FF2D20.svg)](https://laravel.com/docs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+![The default otp.confirm page of Laravel Action OTP next to the send and verify code](art/action-otp.jpg)
+
 **Confirm any action with a one-time code.** You describe the work in an action class, send a code by mail or SMS, and the action runs exactly once, only after the right code comes back.
 
 > Using Filament? [filament-action-otp](https://github.com/jtargosz/filament-action-otp) is built on this package and adds `->requiresOtp()` to any Filament action: `DeleteAction::make()->requiresOtp()`.
