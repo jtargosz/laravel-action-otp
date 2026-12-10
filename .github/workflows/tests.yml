@@ -32,10 +32,11 @@ jobs:
           composer require --dev "orchestra/testbench:${{ matrix.testbench }}" --no-update --no-interaction
       - run: composer update --no-interaction --prefer-dist ${{ matrix.dependencies == 'lowest' && '--prefer-lowest --prefer-stable' || '' }}
         env:
-          # Lowest versions of Laravel carry known advisories on purpose.
-          COMPOSER_POLICY_ADVISORIES_BLOCK: ${{ matrix.dependencies == 'lowest' && '0' || '1' }}
+          # Packagist lists Laravel advisories as "<12.x|<13.x", which Composer reads as <13.x,
+          # so every Laravel 12 release is blocked. Lowest versions carry advisories on purpose.
+          COMPOSER_POLICY_ADVISORIES_BLOCK: ${{ (matrix.laravel == '13' && matrix.dependencies == 'highest') && '1' || '0' }}
       - run: composer audit
-        if: matrix.dependencies == 'highest'
+        if: matrix.laravel == '13' && matrix.dependencies == 'highest'
       - run: vendor/bin/pint --test
         if: matrix.dependencies == 'highest'
       - run: vendor/bin/phpstan analyse --no-progress
