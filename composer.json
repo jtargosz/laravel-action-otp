@@ -60,5 +60,16 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "config": {
+        "policy": {
+            "advisories": {
+                "ignore-id": {
+                    "PKSA-4hy6-m98j-dz9f": "Packagist range >=12.45.0|<13.27.0 matches every Laravel version, remove once fixed",
+                    "PKSA-8qx3-n5y5-vvnd": "Packagist range <11.44.1|>=12|<12.1.1 matches every Laravel version, remove once fixed",
+                    "PKSA-t3j2-z489-s8s7": "GHSA-4829-mfp9-g3rr has no Laravel 12 fix yet, so every 12.x is flagged; CI still tests Laravel 12"
+                }
+            }
+        }
+    }
 }
