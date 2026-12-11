@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.4.0 - 2026-12-11
+
+Added:
+
+- Laravel 11 support (11.57 or later, PHP 8.3 and 8.4). Laravel 11 gets no security fixes since March 12, 2026, so upgrade when you can
+- The AI tools need `laravel/ai`, which requires Laravel 12.62 or later, so they are not available on Laravel 11
+
+Security fixes:
+
+- With the database cache store, a wrong try made in a nested transaction that committed (for example `DB::transaction()` inside another transaction) now counts when the outer transaction rolls back. Laravel 12 and 13.0 to 13.20 dropped the rollback callback of the nested transaction when it committed, so the try was lost
+- With the database cache store, a rollback no longer runs the after-commit callbacks of the rolled back transaction. When a wrong try was written again after the rollback, its own cache transaction made Laravel run them, so for example a job dispatched with `afterCommit()` before the code check ran although its transaction rolled back
+
+Changed:
+
+- Rollbacks are followed through the transaction events of the database connection (`TransactionRolledBack`, `TransactionCommitting` and `TransactionCommitted`) on every Laravel version, instead of rollback callbacks
+- With the database cache store, checking a code inside a transaction on a connection without an event dispatcher throws a `LogicException`
+
 ## 2.3.0 - 2026-12-09
 
 Security fixes:

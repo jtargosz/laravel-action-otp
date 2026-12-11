@@ -17,8 +17,8 @@ use LogicException;
  * The database cache store writes through a connection of the app. When that
  * connection is inside a transaction, the write joins it and a rollback takes
  * it back, for example when a form with a wrong code fails validation in a
- * Filament action that uses databaseTransaction(). The write is then run
- * again after the rollback.
+ * Filament action that uses databaseTransaction(). RollbackWatcher then runs
+ * the write again, after the rollback.
  *
  * @internal
  */
@@ -41,8 +41,11 @@ final class RollbackSafe
             return;
         }
 
-        // A savepoint rollback runs this inside the outer transaction, which registers again.
-        $transaction->addCallbackForRollback(static fn () => self::run($write));
+        if ($connection->getEventDispatcher() === null) {
+            throw new LogicException('The cache store writes inside a database transaction, but the connection fires no transaction events, so a rollback would undo OTP attempt limits. Keep the event dispatcher on the connection or use another cache store.');
+        }
+
+        app(RollbackWatcher::class)->track($transaction, $write);
     }
 
     private static function cacheConnection(): ?Connection
@@ -59,8 +62,8 @@ final class RollbackSafe
     }
 
     /**
-     * The innermost transaction of this connection. Connection::afterRollBack()
-     * would take the innermost transaction of any connection instead.
+     * The innermost open transaction of this connection. The testing
+     * transactions manager leaves out the transaction of RefreshDatabase.
      */
     private static function currentTransaction(Connection $connection): ?DatabaseTransactionRecord
     {

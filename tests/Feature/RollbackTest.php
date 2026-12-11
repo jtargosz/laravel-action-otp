@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Schema;
 use Jtargosz\ActionOtp\Facades\ActionOtp;
 use Jtargosz\ActionOtp\Support\OtpStatus;
 use Jtargosz\ActionOtp\Tests\TestCase;
+use LogicException;
 
 /**
  * The database cache store on the app connection, so cache writes join the
@@ -93,6 +94,78 @@ class RollbackTest extends TestCase
         DB::transaction(fn () => $otp->peek('000000'));
 
         $this->assertSame(2, $this->tries('ann@example.com'));
+    }
+
+    public function test_a_committed_nested_try_survives_a_later_rollback_at_the_same_level(): void
+    {
+        $otp = ActionOtp::to('ann@example.com')->withChallenge($this->sendCode('ann@example.com')->challenge);
+
+        DB::beginTransaction();
+        DB::transaction(fn () => $otp->peek('000000'));
+        DB::beginTransaction();
+        DB::rollBack();
+        DB::commit();
+
+        $this->assertSame(1, $this->tries('ann@example.com'));
+    }
+
+    public function test_a_committed_nested_try_comes_back_when_the_outer_transaction_rolls_back(): void
+    {
+        $otp = ActionOtp::to('ann@example.com')->withChallenge($this->sendCode('ann@example.com')->challenge);
+
+        DB::beginTransaction();
+        DB::transaction(fn () => $otp->peek('000000'));
+        DB::rollBack();
+
+        $this->assertSame(1, $this->tries('ann@example.com'));
+    }
+
+    public function test_a_try_committed_two_levels_deep_comes_back_when_the_middle_transaction_rolls_back(): void
+    {
+        $otp = ActionOtp::to('ann@example.com')->withChallenge($this->sendCode('ann@example.com')->challenge);
+
+        DB::beginTransaction();
+        DB::beginTransaction();
+        DB::transaction(fn () => $otp->peek('000000'));
+        DB::rollBack();
+        DB::commit();
+
+        $this->assertSame(1, $this->tries('ann@example.com'));
+    }
+
+    public function test_a_rollback_never_runs_the_after_commit_callbacks_of_the_rolled_back_transaction(): void
+    {
+        $otp = ActionOtp::to('ann@example.com')->withChallenge($this->sendCode('ann@example.com')->challenge);
+        $ran = false;
+
+        DB::beginTransaction();
+        DB::afterCommit(function () use (&$ran): void {
+            $ran = true;
+        });
+        $otp->peek('000000');
+        DB::rollBack();
+
+        $this->assertFalse($ran);
+        $this->assertSame(1, $this->tries('ann@example.com'));
+    }
+
+    public function test_a_try_in_a_transaction_without_events_throws(): void
+    {
+        $otp = ActionOtp::to('ann@example.com')->withChallenge($this->sendCode('ann@example.com')->challenge);
+        $connection = DB::connection();
+        $dispatcher = $connection->getEventDispatcher();
+
+        $connection->unsetEventDispatcher();
+        DB::beginTransaction();
+
+        $this->expectException(LogicException::class);
+
+        try {
+            $otp->peek('000000');
+        } finally {
+            DB::rollBack();
+            $connection->setEventDispatcher($dispatcher);
+        }
     }
 
     public function test_a_used_code_stays_used_when_the_transaction_rolls_back(): void

@@ -3,8 +3,12 @@
 namespace Jtargosz\ActionOtp;
 
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Events\TransactionCommitted;
+use Illuminate\Database\Events\TransactionCommitting;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Jtargosz\ActionOtp\Console\MakeOtpActionCommand;
@@ -19,6 +23,7 @@ use Jtargosz\ActionOtp\Services\CodeManager;
 use Jtargosz\ActionOtp\Services\SecureCodeGenerator;
 use Jtargosz\ActionOtp\Services\SessionChallenges;
 use Jtargosz\ActionOtp\Services\Throttle;
+use Jtargosz\ActionOtp\Support\RollbackWatcher;
 
 class ActionOtpServiceProvider extends ServiceProvider
 {
@@ -44,6 +49,9 @@ class ActionOtpServiceProvider extends ServiceProvider
         $this->app->alias('action-otp', ManagesCodes::class);
 
         $this->app->singletonIf(VerifyResponse::class, DefaultVerifyResponse::class);
+
+        // Scoped, so Octane and queue workers start each request or job empty.
+        $this->app->scoped(RollbackWatcher::class);
     }
 
     public function boot(): void
@@ -57,6 +65,11 @@ class ActionOtpServiceProvider extends ServiceProvider
         )->by('action-otp|'.$request->ip()));
 
         $this->app['router']->aliasMiddleware('otp.confirm', RequireOtpConfirmation::class);
+
+        // Rollbacks of transactions that the database cache store writes into, see RollbackSafe.
+        Event::listen(TransactionRolledBack::class, [RollbackWatcher::class, 'rolledBack']);
+        Event::listen(TransactionCommitting::class, [RollbackWatcher::class, 'committing']);
+        Event::listen(TransactionCommitted::class, [RollbackWatcher::class, 'committed']);
 
         if ($this->app->runningInConsole()) {
             $this->publishes([

@@ -1,6 +1,6 @@
 # laravel-action-otp
 
-Confirm any action with a one-time code sent by mail or SMS. Package jtargosz/laravel-action-otp 2.x, PHP 8.3+, Laravel 12 or 13. Facade Jtargosz\ActionOtp\Facades\ActionOtp. Not TOTP, not passkeys, not a ready-made login screen. Full docs: README.md.
+Confirm any action with a one-time code sent by mail or SMS. Package jtargosz/laravel-action-otp 2.x, PHP 8.3+, Laravel 11.57+, 12.32+ or 13. Facade Jtargosz\ActionOtp\Facades\ActionOtp. Not TOTP, not passkeys, not a ready-made login screen. Full docs: README.md.
 
 ## Install
 
@@ -83,7 +83,7 @@ codeFor($identifier, $purpose = 'default'), challengeFor(...), messageFor(...).
 
 Config keys: see config/action-otp.php.
 Events (no code, no action): CodeSent(identifier, purpose, expiresAt), CodeVerified(identifier, purpose, payload), CodeFailed(identifier, purpose).
-AI tools (laravel/ai): Jtargosz\ActionOtp\Ai\ResendOtpTool and CheckOtpTool, both ($identifier, $purpose = 'default', $challenge = null). The model supplies only the code.
+AI tools (laravel/ai, needs Laravel 12.62+): Jtargosz\ActionOtp\Ai\ResendOtpTool and CheckOtpTool, both ($identifier, $purpose = 'default', $challenge = null). The model supplies only the code.
 
 ## Related
 

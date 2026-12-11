@@ -4,7 +4,7 @@
 [![Latest version](https://img.shields.io/packagist/v/jtargosz/laravel-action-otp.svg)](https://packagist.org/packages/jtargosz/laravel-action-otp)
 [![Downloads](https://img.shields.io/packagist/dt/jtargosz/laravel-action-otp.svg)](https://packagist.org/packages/jtargosz/laravel-action-otp)
 [![PHP version](https://img.shields.io/packagist/php-v/jtargosz/laravel-action-otp.svg)](https://packagist.org/packages/jtargosz/laravel-action-otp)
-[![Laravel 12 | 13](https://img.shields.io/badge/laravel-12%20%7C%2013-FF2D20.svg)](https://laravel.com/docs)
+[![Laravel 11 | 12 | 13](https://img.shields.io/badge/laravel-11%20%7C%2012%20%7C%2013-FF2D20.svg)](https://laravel.com/docs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ![The default otp.confirm page of Laravel Action OTP next to the send and verify code](art/action-otp.jpg)
@@ -48,7 +48,7 @@ This is not TOTP (authenticator apps) and not a replacement for passkeys.
 ## Requirements
 
 - PHP 8.3, 8.4 or 8.5
-- Laravel 12.32 or later, or Laravel 13
+- Laravel 11.57 or later, 12.32 or later, or 13. Laravel 11 works with PHP 8.3 and 8.4 and gets no security fixes since March 12, 2026, so upgrade when you can.
 - A persistent cache driver (file, database, redis, memcached). The array driver loses codes between requests, the null driver disables the package. The database driver needs the `cache_locks` table next to the `cache` table. Any `cache.serializable_classes` setting works, including the `false` of the Laravel 13 skeleton.
 - `APP_KEY`: pending records are encrypted with it.
 - Sessions for browser flows. API clients use the challenge token instead.
@@ -528,7 +528,7 @@ File `config/action-otp.php`:
 - The package `verify` and `resend` routes trust the `identifier` from the request unless you register `ActionOtp::identifyUsing()`. If these routes are public, take the identifier from the session or the logged-in user instead.
 - Statuses tell `empty` apart from `mismatch`. Within one session this shows whether a code is pending. If that matters, map both to one message.
 - The pending action waits in cache until verified, including any data you pass to it. Each record (code, action and notifiable) is encrypted with `APP_KEY`, and one that fails decryption reads as `empty`, so the cache never unserializes data it did not get from the package. Anyone with `APP_KEY` can still read and forge records, like queued jobs that implement `ShouldBeEncrypted`. Keep `ttl_minutes` short and hash passwords before they go into an action. After a key rotation, pending codes stay valid while the old key is in `APP_PREVIOUS_KEYS`.
-- Wrong tries, the lockout, the send cooldown and a used code survive a database rollback. With the database cache store, cache writes join the app's open transaction, for example one around a Filament action or a form request. The package writes them again once that transaction rolls back, so a failed validation cannot undo a wrong try. Other `CodeFailed` listeners that write to the database get rolled back as usual.
+- Wrong tries, the lockout, the send cooldown and a used code survive a database rollback. With the database cache store, cache writes join the app's open transaction, for example one around a Filament action or a form request. The package follows the transaction events of the connection and writes them again once that transaction rolls back, so a failed validation cannot undo a wrong try. The after-commit callbacks of the rolled back transaction never run. Without an event dispatcher on the connection (Laravel sets one by default), checking a code inside a transaction throws a `LogicException`. Other `CodeFailed` listeners that write to the database get rolled back as usual.
 - The default `CodeMail` never puts the action into the queue payload and is encrypted on the queue. Events carry no code and no action.
 - The magic link GET page consumes nothing, only the POST does, and it is signed and expires with the code.
 - `#[AnyDevice]` removes the session binding for that action. Read the warning in [Per action settings](#per-action-settings).
@@ -568,9 +568,11 @@ public function test_registration_requires_the_code(): void
 
 Assertions: `assertSent`, `assertSentTimes`, `assertNotSent`, `assertNothingSent`, `assertVerified`, `assertNotVerified`. Helpers: `codeFor`, `challengeFor` (for API flows), `messageFor`. In tests the array cache is fine, everything runs in one process.
 
+With the database cache store, fake only the events you assert, for example `Event::fake([CodeSent::class])`. A full `Event::fake()` before the database connection opens also fakes the transaction events the package follows, so a rollback in that test undoes wrong tries.
+
 ## Use with Laravel AI SDK
 
-The package suggests `laravel/ai` but does not require it. Two tools are included. The identifier, purpose and challenge come from your code, the model only supplies the code:
+The package suggests `laravel/ai` but does not require it. `laravel/ai` needs Laravel 12.62 or later, so the tools are not available on Laravel 11. Two tools are included. The identifier, purpose and challenge come from your code, the model only supplies the code:
 
 - `Jtargosz\ActionOtp\Ai\ResendOtpTool` resends the pending code
 - `Jtargosz\ActionOtp\Ai\CheckOtpTool` checks a code with `peek()`, without running the action

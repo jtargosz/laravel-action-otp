@@ -15,6 +15,11 @@ class AiToolsTest extends TestCase
     {
         parent::setUp();
 
+        // laravel/ai needs Laravel 12.62 or later, so Laravel 11 runs without it.
+        if (! class_exists(Request::class)) {
+            $this->markTestSkipped('laravel/ai is not installed.');
+        }
+
         config()->set('action-otp.send_cooldown', 0);
         $this->browser();
         $this->fixCode(self::CODE);
