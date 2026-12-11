@@ -28,7 +28,7 @@ jobs:
             testbench: '^10.0'
             dependencies: 'lowest'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
