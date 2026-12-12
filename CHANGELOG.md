@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.4.1 - 2026-12-12
+
+Security fixes:
+
+- Wrong tries, the lockout, the send cooldown and a used code now survive a rollback when the default cache store is a failover store that lists the database store first, as `failover` in the Laravel config does. Before, only the database store itself was protected
+- A failed delivery inside a database transaction that rolls back no longer leaves the send cooldown behind. Before, the rollback restored the cooldown although no code went out, so the user could not ask for a new code for `send_cooldown` seconds
+
+Changed:
+
+- GitHub Actions are pinned to commit SHAs, and Dependabot waits 7 days before proposing a new version
+
 ## 2.4.0 - 2026-12-11
 
 Added:

@@ -7,8 +7,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Jtargosz\ActionOtp\Facades\ActionOtp;
 use Jtargosz\ActionOtp\Support\OtpStatus;
+use Jtargosz\ActionOtp\Tests\Fixtures\BrokenMailbox;
+use Jtargosz\ActionOtp\Tests\Fixtures\ConfirmLoginAction;
 use Jtargosz\ActionOtp\Tests\TestCase;
 use LogicException;
+use RuntimeException;
 
 /**
  * The database cache store on the app connection, so cache writes join the
@@ -178,6 +181,21 @@ class RollbackTest extends TestCase
 
         $this->assertSame(OtpStatus::Empty, $otp->peek(self::CODE)->status);
         $this->assertSame(OtpStatus::Empty, $otp->verify(self::CODE)->status);
+    }
+
+    public function test_a_failed_delivery_in_a_rolled_back_transaction_leaves_no_cooldown(): void
+    {
+        DB::beginTransaction();
+
+        try {
+            ActionOtp::to('ann@example.com')->send(new ConfirmLoginAction, new BrokenMailbox);
+            $this->fail('Expected RuntimeException.');
+        } catch (RuntimeException) {
+        }
+
+        DB::rollBack();
+
+        $this->assertSame(OtpStatus::Sent, $this->sendCode('ann@example.com')->status);
     }
 
     public function test_the_send_cooldown_survives_a_rollback(): void

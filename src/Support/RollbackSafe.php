@@ -4,6 +4,7 @@ namespace Jtargosz\ActionOtp\Support;
 
 use Closure;
 use Illuminate\Cache\DatabaseStore;
+use Illuminate\Contracts\Cache\Store;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseTransactionRecord;
 use Illuminate\Database\DatabaseTransactionsManager;
@@ -14,7 +15,8 @@ use LogicException;
  * Cache writes that a database rollback must not undo: wrong tries, the
  * lockout, the send cooldown and a consumed code.
  *
- * The database cache store writes through a connection of the app. When that
+ * The database cache store writes through a connection of the app, also as the
+ * first store of a failover store. When that
  * connection is inside a transaction, the write joins it and a rollback takes
  * it back, for example when a form with a wrong code fails validation in a
  * Filament action that uses databaseTransaction(). RollbackWatcher then runs
@@ -53,12 +55,40 @@ final class RollbackSafe
         $store = Cache::getStore();
 
         if (! $store instanceof DatabaseStore) {
+            $store = self::failoverTarget();
+        }
+
+        if (! $store instanceof DatabaseStore) {
             return null;
         }
 
         $connection = $store->getConnection();
 
         return $connection instanceof Connection ? $connection : null;
+    }
+
+    /**
+     * The first store of a default failover store, where every write lands
+     * while it works. Read from the config, so Laravel 11 without the failover
+     * driver needs nothing. Only one level: a failover listing another
+     * failover is not followed.
+     */
+    private static function failoverTarget(): ?Store
+    {
+        $default = config('cache.default');
+        $config = is_string($default) ? config("cache.stores.{$default}") : null;
+
+        if (! is_array($config) || ($config['driver'] ?? null) !== 'failover') {
+            return null;
+        }
+
+        $first = is_array($config['stores'] ?? null) ? reset($config['stores']) : null;
+
+        if (! is_string($first) || $first === $default) {
+            return null;
+        }
+
+        return Cache::store($first)->getStore();
     }
 
     /**

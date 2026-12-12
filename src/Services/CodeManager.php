@@ -551,8 +551,10 @@ class CodeManager implements ManagesCodes
         try {
             $this->deliver($record, $policy, $message, $challenge);
         } catch (Throwable $e) {
-            // A failed delivery must not block the retry.
-            $this->throttle->forgetSent($this->needHash());
+            // A failed delivery must not block the retry. Replayed after a
+            // rollback too, after the replay of markSent().
+            $identifierHash = $this->needHash();
+            RollbackSafe::run(fn () => $this->throttle->forgetSent($identifierHash));
 
             throw $e;
         }
