@@ -13,9 +13,11 @@
 
 > Using Filament? [filament-action-otp](https://github.com/jtargosz/filament-action-otp) is built on this package and adds `->requiresOtp()` to any Filament action: `DeleteAction::make()->requiresOtp()`.
 
-> Building with an AI assistant? The full API in plain text lives in [`llms.txt`](llms.txt). Point your agent at that file first.
+> Building with an AI assistant? The full API in plain text lives in [`llms.txt`](llms.txt). Point your agent at that file first. With [Laravel Boost](https://github.com/laravel/boost), `php artisan boost:install` also loads the package guidelines from `resources/boost/guidelines`.
 
 Typical uses: registration without half-created users, password reset, email or phone change, login 2FA, "type the code to delete your account".
+
+It also works as step-up authentication (sudo mode): a code instead of the password prompt before a sensitive action, so users who sign in with a passkey, Socialite or SSO and have no password can confirm too. The [starter kit recipe](docs/recipes/starter-kits.md) shows it for changing the email and deleting the account.
 
 ```php
 // Send: the action waits in cache, bound to this browser session
@@ -64,6 +66,15 @@ Publish the config (optional):
 ```bash
 php artisan vendor:publish --tag=action-otp-config
 ```
+
+### Check your setup
+
+```bash
+php artisan action-otp:doctor
+php artisan action-otp:doctor --send-to=you@example.com
+```
+
+It checks what makes codes never arrive or always read as `empty`: `APP_KEY`, a cache store that keeps data and has locks (with the `cache` and `cache_locks` tables for the database store), the session driver, the mailer, the queue for the queued code mail, the notification class, the magic link routes and the config values. Each line says OK, WARN or FAIL, and the command exits with 1 on any FAIL, so it also fits a deploy script or CI. `--send-to` sends a test code with the configured notification right away, without the queue.
 
 ## Quick start
 
@@ -325,6 +336,11 @@ $request->validate([
 
 The third argument takes a challenge for API clients. The rule uses `peek()`: the code stays valid for `verify()`, but a wrong code counts as an attempt.
 
+## Recipes
+
+- [Starter kits: change email and delete account with a code](docs/recipes/starter-kits.md). For the React, Vue and Livewire starter kits: the new address is saved only after the code sent to it, and the account is deleted with a code instead of the password.
+- [Starter kits: confirm with a code instead of the password](docs/recipes/confirm-with-a-code.md). The confirm password page gets an "email me a code" option, which also unlocks the two-factor and passkey settings of Fortify. For users who sign in with Socialite or SSO and have no password.
+
 ## UI components
 
 Two Blade components, no JavaScript framework needed:
@@ -569,6 +585,8 @@ public function test_registration_requires_the_code(): void
 Assertions: `assertSent`, `assertSentTimes`, `assertNotSent`, `assertNothingSent`, `assertVerified`, `assertNotVerified`. Helpers: `codeFor`, `challengeFor` (for API flows), `messageFor`. In tests the array cache is fine, everything runs in one process.
 
 With the database cache store, fake only the events you assert, for example `Event::fake([CodeSent::class])`. A full `Event::fake()` before the database connection opens also fakes the transaction events the package follows, so a rollback in that test undoes wrong tries.
+
+`Livewire::test()` runs component calls without middleware, in Livewire 3 and 4. The request then has no session, so `send()` cannot bind the challenge to it, and a later `verify()` answers `empty`. Keep `$result->challenge` from `send()` in the component, for example with `Session::put()`, and pass it to `withChallenge()` when you verify. Browser requests run the session middleware, so nothing changes there. The Livewire part of the [starter kit recipe](docs/recipes/starter-kits.md#3-livewire) shows it. filament-action-otp keeps the challenge itself, so its actions need nothing.
 
 ## Use with Laravel AI SDK
 

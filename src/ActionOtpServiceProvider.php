@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Jtargosz\ActionOtp\Console\DoctorCommand;
 use Jtargosz\ActionOtp\Console\MakeOtpActionCommand;
 use Jtargosz\ActionOtp\Contracts\GeneratesCodes;
 use Jtargosz\ActionOtp\Contracts\ManagesCodes;
@@ -84,7 +85,7 @@ class ActionOtpServiceProvider extends ServiceProvider
                 __DIR__.'/../resources/views' => resource_path('views/vendor/action-otp'),
             ], 'action-otp-views');
 
-            $this->commands([MakeOtpActionCommand::class]);
+            $this->commands([MakeOtpActionCommand::class, DoctorCommand::class]);
         }
     }
 }

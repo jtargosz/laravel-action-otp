@@ -7,6 +7,7 @@ Confirm any action with a one-time code sent by mail or SMS. Package jtargosz/la
 composer require jtargosz/laravel-action-otp
 php artisan vendor:publish --tag=action-otp-config
 php artisan make:otp-action RegisterUserAction   (generates App\OtpActions\RegisterUserAction, --force overwrites)
+php artisan action-otp:doctor   (checks APP_KEY, cache store and locks, session, mailer, queue, notification, link routes, config; exit 1 on FAIL; --send-to=address sends a test code)
 
 ## Action
 
@@ -78,12 +79,18 @@ Default Jtargosz\ActionOtp\Mail\CodeMail (queued, encrypted, views tag action-ot
 ActionOtp::fake('123456') records sends, storage and throttling stay real.
 assertSent(Action::class, fn ($action, $message, $identifier, $purpose) => ...), assertSentTimes, assertNotSent, assertNothingSent, assertVerified(Action::class, fn ($action, $payload, $identifier, $purpose) => ...), assertNotVerified.
 codeFor($identifier, $purpose = 'default'), challengeFor(...), messageFor(...).
+Livewire::test() runs component calls without middleware, so the request has no session and verify() answers empty. Keep $result->challenge from send() (e.g. Session::put()) and pass it to withChallenge(). Browser requests are not affected.
 
 ## Config, events, AI tools
 
 Config keys: see config/action-otp.php.
 Events (no code, no action): CodeSent(identifier, purpose, expiresAt), CodeVerified(identifier, purpose, payload), CodeFailed(identifier, purpose).
 AI tools (laravel/ai, needs Laravel 12.62+): Jtargosz\ActionOtp\Ai\ResendOtpTool and CheckOtpTool, both ($identifier, $purpose = 'default', $challenge = null). The model supplies only the code.
+
+## Recipes
+
+Starter kits (React, Vue, Livewire): change the email only after the code sent to the new address, delete the account with a code instead of the password. https://github.com/jtargosz/laravel-action-otp/blob/main/docs/recipes/starter-kits.md
+Starter kits: confirm with an emailed code instead of the password; after verify() call $request->session()->passwordConfirmed(), so every password.confirm route (also Fortify 2FA and passkeys) accepts it. https://github.com/jtargosz/laravel-action-otp/blob/main/docs/recipes/confirm-with-a-code.md
 
 ## Related
 

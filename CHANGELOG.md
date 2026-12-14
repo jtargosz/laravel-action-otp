@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.0 - 2026-12-14
+
+Added:
+
+- `php artisan action-otp:doctor` checks `APP_KEY`, the cache store (persistent, with locks, the database tables), the session driver, the mailer, the queue of the queued code mail, the notification class, the magic link routes and the config values. It exits with 1 on any problem. `--send-to=address` sends a test code right away
+- Laravel Boost guidelines in `resources/boost/guidelines/core.blade.php`, loaded by `php artisan boost:install`
+- Recipe for the React, Vue and Livewire starter kits in `docs/recipes/starter-kits.md`: the new email address is saved only after the code sent to it, and the account is deleted with a code instead of the password
+- Recipe `docs/recipes/confirm-with-a-code.md`: the confirm password page of the starter kits gets an "email me a code" option. The code marks the password as confirmed, so the two-factor and passkey routes of Fortify accept it too, also for users without a password
+- The README, `llms.txt` and the Boost guidelines explain that `Livewire::test()` runs component calls without a session, so a component keeps `$result->challenge` and passes it to `withChallenge()`. The Boost guidelines link the recipes
+
 ## 2.4.1 - 2026-12-12
 
 Security fixes:
