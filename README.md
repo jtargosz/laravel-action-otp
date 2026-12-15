@@ -17,7 +17,7 @@
 
 Typical uses: registration without half-created users, password reset, email or phone change, login 2FA, "type the code to delete your account".
 
-It also works as step-up authentication (sudo mode): a code instead of the password prompt before a sensitive action, so users who sign in with a passkey, Socialite or SSO and have no password can confirm too. The [starter kit recipe](docs/recipes/starter-kits.md) shows it for changing the email and deleting the account.
+It also works as step-up authentication (sudo mode): a code instead of the password prompt before a sensitive action, so users who sign in with a passkey, Socialite or SSO and have no password can confirm too. The [confirm with a code recipe](docs/recipes/confirm-with-a-code.md) shows it for the starter kits. The [change email and delete account recipe](docs/recipes/starter-kits.md) confirms those two actions with a code.
 
 ```php
 // Send: the action waits in cache, bound to this browser session
@@ -74,7 +74,7 @@ php artisan action-otp:doctor
 php artisan action-otp:doctor --send-to=you@example.com
 ```
 
-It checks what makes codes never arrive or always read as `empty`: `APP_KEY`, a cache store that keeps data and has locks (with the `cache` and `cache_locks` tables for the database store), the session driver, the mailer, the queue for the queued code mail, the notification class, the magic link routes and the config values. Each line says OK, WARN or FAIL, and the command exits with 1 on any FAIL, so it also fits a deploy script or CI. `--send-to` sends a test code with the configured notification right away, without the queue.
+It checks what makes codes never arrive or always read as `empty`: `APP_KEY`, a cache store that keeps data and has locks (with the `cache` and `cache_locks` tables for the database store), the session driver, the mailer, the queue for the queued code mail, the notification class, the magic link routes and the config values. Each line says OK, WARN or FAIL, and the command exits with 1 on any FAIL, so it also fits a deploy script or CI. `--send-to` sends a test code by mail with the configured notification right away, without the queue. A notification without the mail channel, such as an SMS one, is skipped with a WARN.
 
 ## Quick start
 

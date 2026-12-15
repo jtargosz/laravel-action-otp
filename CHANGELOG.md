@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.5.1 - 2026-12-15
+
+Fixes in `action-otp:doctor`:
+- A failover cache store is probed at its first store. Before, a first store that was down fell back to the next store during the probe, so the doctor said OK while codes read as `empty`. A fallback to an array or null store is a WARN
+- `--send-to` checks the channels of the notification and sends on the mail channel only. A notification without mail, such as an SMS one, is a WARN instead of a false OK
+- The array cache store fails outside the `testing` environment, and a log or array mailer fails in production. Before, both were only warnings there
+- An undefined mailer and a queue connection that cannot be built (for example `deferred` on Laravel 11) fail. The `null` session driver warns like the array driver
+- `throttle_seconds` set to 0, also from an empty or non-numeric `ACTION_OTP_THROTTLE`, warns that wrong codes never lock
+
+Docs:
+- The register example of the Boost guidelines has the `unique:users,email` rule and the throttle middleware of the README
+- The README no longer calls the email change recipe step-up authentication and links the confirm with a code recipe for that
+- Starter kit recipe: confirming a new email needs a recent password confirmation. Before, someone holding only a logged-in session could move the account to their own mailbox and then pass the confirm with a code recipe. Deleting the account logs out with `logoutCurrentDevice()`, which does not save the deleted user again. Both recipes say that they assume the magic link is off
+
 ## 2.5.0 - 2026-12-14
 
 Added:

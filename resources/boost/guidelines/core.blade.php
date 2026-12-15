@@ -36,8 +36,8 @@ class RegisterUserAction implements VerifiableAction
 
 @verbatim
 <code-snippet name="Send and verify in web routes" lang="php">
-// POST /register
-$data = $request->validate(['name' => ['required', 'string'], 'email' => ['required', 'email'], 'password' => ['required', 'min:8']]);
+// POST /register, route with ->middleware('throttle:5,1')
+$data = $request->validate(['name' => ['required', 'string'], 'email' => ['required', 'email', 'unique:users,email'], 'password' => ['required', 'min:8']]);
 $email = strtolower($data['email']);
 
 ActionOtp::to($email)->for('register')->send(
@@ -45,7 +45,8 @@ ActionOtp::to($email)->for('register')->send(
     Notification::route('mail', $email),
 );
 
-// POST /register/verify
+// POST /register/verify, route with ->middleware('throttle:10,1')
+// Keep a unique index on users.email: the rule above races under parallel sign-ups.
 $result = ActionOtp::to(strtolower((string) $request->input('email')))->for('register')->verify((string) $request->input('code'));
 
 if (! $result->ok()) {

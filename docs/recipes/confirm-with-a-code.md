@@ -472,3 +472,4 @@ class ConfirmWithCodeTest extends TestCase
 
 - During the send cooldown, and after too many wrong codes, `send()` returns `throttled` with the message "Too many attempts. Try again later." Check for `OtpStatus::Throttled` if you want your own text for the cooldown.
 - The code fields expect six digits, the package default. If you change `code_length` or `code_format`, change the fields to match.
+- The recipe assumes the magic link is off, the default. With `ACTION_OTP_LINK=true` the code mail also carries a link, and following it uses up the code without marking the password as confirmed. Keep the link off, or send this code with an own notification through `#[SendWith]`.

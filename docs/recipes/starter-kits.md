@@ -96,7 +96,7 @@ The server code is the same in both kits.
 
 ### Routes
 
-In `routes/settings.php`, add the `confirm-email` and `delete-code` routes and rate limit the routes that send or check a code:
+In `routes/settings.php`, add the `confirm-email` and `delete-code` routes and rate limit the routes that send or check a code. The `confirm-email` route also needs a recent password confirmation, as the security page of the kits does. The code proves that the new address works. The confirmation proves that the person changing it owns the account, so someone who only holds a logged-in session cannot move the account to their own mailbox.
 
 ```php
 Route::middleware(['auth'])->group(function () {
@@ -107,7 +107,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('throttle:6,1')
         ->name('profile.update');
     Route::post('settings/profile/confirm-email', [ProfileController::class, 'confirmEmail'])
-        ->middleware('throttle:10,1')
+        ->middleware(['throttle:10,1', 'password.confirm'])
         ->name('profile.confirm-email');
 });
 
@@ -245,8 +245,9 @@ class ProfileController extends Controller
             return back()->withErrors(['code' => $result->message]);
         }
 
-        // DeleteAccountAction deleted the user.
-        Auth::logout();
+        // DeleteAccountAction deleted the user. logout() would save it again
+        // to cycle the remember token, logoutCurrentDevice() does not.
+        Auth::logoutCurrentDevice();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
@@ -256,7 +257,7 @@ class ProfileController extends Controller
 }
 ```
 
-`update()` saves the name at once. A new address gets a code, and it waits in the session as `pending_email` until `confirmEmail()` verifies the code. Saving the current address again cancels the change. The change email code goes to the new address, the delete code to the current one.
+`update()` saves the name at once. A new address gets a code, and it waits in the session as `pending_email` until `confirmEmail()` verifies the code. Without a recent password confirmation, `password.confirm` first sends the user to the confirm password page and then back to the profile page. The pending address and its code stay, so the user types the code again. Saving the current address again cancels the change. The change email code goes to the new address, the delete code to the current one.
 
 `app/Http/Requests/Settings/ProfileDeleteRequest.php` asks for the code instead of the password:
 
@@ -751,7 +752,7 @@ The OTP input of the Vue kit has no `name` here, so a hidden `code` input carrie
 
 ### Tests
 
-Four tests in `tests/Feature/Settings/ProfileUpdateTest.php` check the old behavior: `test_profile_information_can_be_updated`, `test_email_is_stored_in_lowercase_so_the_user_can_still_log_in`, `test_user_can_delete_their_account` and `test_correct_password_must_be_provided_to_delete_account`. Replace them with these two. The first one also checks that the new address is stored in lowercase.
+Four tests in `tests/Feature/Settings/ProfileUpdateTest.php` check the old behavior: `test_profile_information_can_be_updated`, `test_email_is_stored_in_lowercase_so_the_user_can_still_log_in`, `test_user_can_delete_their_account` and `test_correct_password_must_be_provided_to_delete_account`. Replace them with these three. The first one also checks that the new address is stored in lowercase.
 
 ```php
 use App\Models\User;
@@ -771,6 +772,7 @@ use Tests\TestCase;
 
         $this
             ->actingAs($user)
+            ->withSession(['auth.password_confirmed_at' => time()])
             ->patch(route('profile.update'), [
                 'name' => 'Test User',
                 'email' => 'New@Example.com',
@@ -798,6 +800,26 @@ use Tests\TestCase;
 
         $this->assertSame('new@example.com', $user->email);
         $this->assertNotNull($user->email_verified_at);
+    }
+
+    public function test_confirming_the_new_email_needs_a_recent_password_confirmation()
+    {
+        ActionOtp::fake('123456');
+
+        $user = User::factory()->create();
+
+        $this
+            ->actingAs($user)
+            ->patch(route('profile.update'), [
+                'name' => $user->name,
+                'email' => 'new@example.com',
+            ]);
+
+        $this
+            ->post(route('profile.confirm-email'), ['code' => '123456'])
+            ->assertRedirect(route('password.confirm'));
+
+        $this->assertNotSame('new@example.com', $user->refresh()->email);
     }
 
     // ...
@@ -933,6 +955,15 @@ new #[Title('Profile settings')] class extends Component {
      */
     public function confirmEmail(): void
     {
+        // Like password.confirm on a route: the code proves the address, the confirmation the person.
+        if (now()->unix() - (int) Session::get('auth.password_confirmed_at', 0) > (int) config('auth.password_timeout', 10800)) {
+            Session::put('url.intended', route('profile.edit'));
+
+            $this->redirect(route('password.confirm'));
+
+            return;
+        }
+
         $this->validate(['code' => ['required', 'string']]);
 
         $result = ActionOtp::to(Auth::user()->id)
@@ -958,7 +989,7 @@ new #[Title('Profile settings')] class extends Component {
 }; ?>
 ```
 
-`$pendingEmail` is `#[Locked]`, so the browser cannot change it. In the template, the confirm form goes after the profile form:
+`$pendingEmail` is `#[Locked]`, so the browser cannot change it. Livewire calls do not pass route middleware, so `confirmEmail()` checks the password confirmation itself, with the same session mark and timeout as `password.confirm`. In the template, the confirm form goes after the profile form:
 
 ```blade
 {{-- ... --}}
@@ -991,7 +1022,6 @@ new #[Title('Profile settings')] class extends Component {
 ```blade
 <?php
 
-use App\Livewire\Actions\Logout;
 use App\OtpActions\DeleteAccountAction;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -1027,7 +1057,7 @@ new class extends Component {
     /**
      * Delete the currently authenticated user once the emailed code matches.
      */
-    public function deleteUser(Logout $logout): void
+    public function deleteUser(): void
     {
         $this->validate(['code' => ['required', 'string']]);
 
@@ -1043,8 +1073,11 @@ new class extends Component {
             return;
         }
 
-        // DeleteAccountAction deleted the user.
-        $logout();
+        // DeleteAccountAction deleted the user. logout() would save it again
+        // to cycle the remember token, logoutCurrentDevice() does not.
+        Auth::logoutCurrentDevice();
+        Session::invalidate();
+        Session::regenerateToken();
 
         $this->redirect('/', navigate: true);
     }
@@ -1085,7 +1118,7 @@ Both components keep the challenge from `send()` in the session and pass it to `
 
 ### Tests
 
-Replace the same four tests in `tests/Feature/Settings/ProfileUpdateTest.php` with these two:
+Replace the same four tests in `tests/Feature/Settings/ProfileUpdateTest.php` with these three:
 
 ```php
 use App\Models\User;
@@ -1104,7 +1137,7 @@ use Tests\TestCase;
 
         $user = User::factory()->unverified()->create();
 
-        $this->actingAs($user);
+        $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
 
         $component = Livewire::test('pages::settings.profile')
             ->set('name', 'Test User')
@@ -1134,6 +1167,24 @@ use Tests\TestCase;
 
         $this->assertEquals('new@example.com', $user->email);
         $this->assertNotNull($user->email_verified_at);
+    }
+
+    public function test_confirming_the_new_email_needs_a_recent_password_confirmation(): void
+    {
+        ActionOtp::fake('123456');
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user);
+
+        Livewire::test('pages::settings.profile')
+            ->set('email', 'new@example.com')
+            ->call('updateProfileInformation')
+            ->set('code', '123456')
+            ->call('confirmEmail')
+            ->assertRedirect(route('password.confirm'));
+
+        $this->assertNotEquals('new@example.com', $user->refresh()->email);
     }
 
     // ...
@@ -1177,3 +1228,7 @@ use Tests\TestCase;
 - A pending change stays in the session until it is confirmed, cancelled or replaced. After the code expires, confirming fails and the user saves the address again to get a new code.
 - The code fields expect six digits, the package default. If you change `code_length` or `code_format`, change the fields to match.
 - In the React and Vue kits deletion still sits behind the `verified` middleware, and the Livewire kit still shows the delete form only to verified users.
+- The [confirm with a code recipe](confirm-with-a-code.md) lets users without a password pass the password confirmation of the email change with a code sent to their current address.
+- Consider mailing the old address once the email has changed, so the owner notices a change they did not make.
+- The recipes assume the magic link is off, the default. With `ACTION_OTP_LINK=true` the code mail also carries a link, and following it runs the action through the package route, without the logout of the controller. Keep the link off, or send these codes with an own notification through `#[SendWith]`.
+- The default code mail says that an unrequested code can be ignored. For the delete code, an own notification through `#[SendWith]` can tell the user to change their password instead.

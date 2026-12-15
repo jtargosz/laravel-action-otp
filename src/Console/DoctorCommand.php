@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -130,9 +131,10 @@ class DoctorCommand extends Command
         }
 
         if ($store instanceof ArrayStore) {
-            $this->laravel->environment('production')
-                ? $this->result('FAIL', $label, 'The array store loses codes between requests. Use file, database, redis or memcached.')
-                : $this->result('WARN', $label, 'The array store keeps codes for one request only. Fine in tests, use file, database, redis or memcached elsewhere.');
+            // Codes sent in one request and typed in the next get lost, in local too.
+            $this->laravel->environment('testing')
+                ? $this->result('WARN', $label, 'The array store keeps codes for one request only. Fine in tests, use file, database, redis or memcached elsewhere.')
+                : $this->result('FAIL', $label, 'The array store loses codes between requests. Use file, database, redis or memcached.');
 
             return;
         }
@@ -153,11 +155,38 @@ class DoctorCommand extends Command
             }
         }
 
-        $problem = $this->probe($name);
+        // The first store of a failover store directly: through the failover a
+        // broken first store would fall back silently and look fine.
+        $problem = $this->probe($target);
 
         $problem === null
             ? $this->result('OK', $label)
             : $this->result('FAIL', $label, 'Could not use the store: '.$problem);
+
+        if ($target !== $name) {
+            $this->checkFailoverFallbacks($name, $target);
+        }
+    }
+
+    /**
+     * A failover store moves to the next store when the first one fails. An
+     * array or null store there loses every code while that lasts.
+     */
+    private function checkFailoverFallbacks(string $name, string $first): void
+    {
+        $stores = (array) config("cache.stores.{$name}.stores", []);
+
+        foreach ($stores as $fallback) {
+            if (! is_string($fallback) || $fallback === $first) {
+                continue;
+            }
+
+            $driver = config("cache.stores.{$fallback}.driver");
+
+            if (in_array($driver, ['array', 'null'], true)) {
+                $this->result('WARN', "Cache store [{$name}], fallback [{$fallback}]", "When [{$first}] fails, codes go to the {$driver} store, which loses them. Codes then read as empty until [{$first}] works again.");
+            }
+        }
     }
 
     /**
@@ -229,8 +258,8 @@ class DoctorCommand extends Command
         $driver = (string) config('session.driver');
         $label = "Session driver [{$driver}]";
 
-        $driver === 'array'
-            ? $this->result('WARN', $label, 'Browser flows keep the challenge in the session, and the array driver forgets it between requests. API clients that pass the challenge are not affected.')
+        in_array($driver, ['array', 'null'], true)
+            ? $this->result('WARN', $label, "Browser flows keep the challenge in the session, and the {$driver} driver forgets it between requests. API clients that pass the challenge are not affected.")
             : $this->result('OK', $label);
     }
 
@@ -265,12 +294,23 @@ class DoctorCommand extends Command
         }
 
         $mailer = (string) config('mail.default');
-        $transport = config("mail.mailers.{$mailer}.transport");
-        $transport = is_string($transport) ? $transport : $mailer;
         $label = "Mailer [{$mailer}]";
 
+        if (! is_array(config("mail.mailers.{$mailer}"))) {
+            $this->result('FAIL', $label, "mail.mailers.{$mailer} is not configured, so no code mail can be sent. Check MAIL_MAILER.");
+
+            return;
+        }
+
+        $transport = config("mail.mailers.{$mailer}.transport");
+        $transport = is_string($transport) ? $transport : $mailer;
+
         if (in_array($transport, ['log', 'array'], true) && ! $this->laravel->environment(['local', 'testing'])) {
-            $this->result('WARN', $label, "The {$transport} transport does not deliver mail, so users get no codes.");
+            $this->result(
+                $this->laravel->environment('production') ? 'FAIL' : 'WARN',
+                $label,
+                "The {$transport} transport does not deliver mail, so users get no codes.",
+            );
 
             return;
         }
@@ -291,6 +331,17 @@ class DoctorCommand extends Command
         $driver = $name === 'null' ? 'null' : config("queue.connections.{$name}.driver");
         $label = "Queue [{$name}]";
         $worker = 'Code mails are queued. Keep a worker running: php artisan queue:work.';
+
+        if (is_string($driver) && $driver !== 'null') {
+            try {
+                // An unknown driver, such as deferred or background on Laravel 11, fails here.
+                Queue::connection($name);
+            } catch (Throwable $e) {
+                $this->result('FAIL', $label, 'Could not create the queue connection: '.$e->getMessage());
+
+                return;
+            }
+        }
 
         match (true) {
             ! is_string($driver) => $this->result('FAIL', $label, 'The queue connection is not configured.'),
@@ -344,9 +395,16 @@ class DoctorCommand extends Command
         $this->checkInt('throttle_seconds', 0, null, $problems);
         $this->checkInt('send_cooldown', 0, null, $problems);
 
-        $problems === []
-            ? $this->result('OK', 'Config')
-            : $this->result('FAIL', 'Config', implode('. ', $problems).'.');
+        if ($problems !== []) {
+            $this->result('FAIL', 'Config', implode('. ', $problems).'.');
+
+            return;
+        }
+
+        // An empty or non-numeric ACTION_OTP_THROTTLE also casts to 0.
+        (int) config('action-otp.throttle_seconds') === 0
+            ? $this->result('WARN', 'Config', 'throttle_seconds is 0, so wrong codes never lock the identifier and a code can be guessed. Set ACTION_OTP_THROTTLE to a number of seconds.')
+            : $this->result('OK', 'Config');
     }
 
     /**
@@ -388,7 +446,19 @@ class DoctorCommand extends Command
             /** @var BaseNotification $instance */
             $instance = new $class(new OtpMessage('123456', Carbon::now()->addMinutes($minutes)));
 
-            Notification::route('mail', $address)->notifyNow($instance);
+            $notifiable = Notification::route('mail', $address);
+            $channels = method_exists($instance, 'via') ? (array) $instance->via($notifiable) : [];
+
+            // --send-to tests mail only. An SMS notification would send nothing here.
+            if (! in_array('mail', $channels, true)) {
+                $names = array_map(static fn (mixed $channel): string => is_string($channel) ? $channel : get_debug_type($channel), $channels);
+
+                $this->result('WARN', 'Test mail', 'The notification sends on ['.implode(', ', $names).'], not by mail, so --send-to has nothing to test. Send a real code to check that channel.');
+
+                return;
+            }
+
+            Notification::sendNow($notifiable, $instance, ['mail']);
 
             $this->result('OK', 'Test mail', "Sent the code 123456 to {$address} without the queue. Check the inbox.");
         } catch (Throwable $e) {

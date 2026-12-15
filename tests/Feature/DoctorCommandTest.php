@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Schema;
 use Jtargosz\ActionOtp\Facades\ActionOtp;
 use Jtargosz\ActionOtp\Mail\CodeMail;
 use Jtargosz\ActionOtp\Tests\Fixtures\LocklessStore;
+use Jtargosz\ActionOtp\Tests\Fixtures\SmsOnlyNotification;
 use Jtargosz\ActionOtp\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -185,7 +186,7 @@ class DoctorCommandTest extends TestCase
         $this->assertStringContainsString('challenge in the session', $output);
     }
 
-    public function test_a_mailer_that_does_not_deliver_warns_in_production(): void
+    public function test_a_mailer_that_does_not_deliver_warns_in_staging_and_fails_in_production(): void
     {
         $this->persistentSetup();
         config()->set('mail.default', 'log');
@@ -193,11 +194,105 @@ class DoctorCommandTest extends TestCase
         [, $output] = $this->doctor();
         $this->assertStringNotContainsString('does not deliver', $output);
 
-        $this->app['env'] = 'production';
+        $this->app['env'] = 'staging';
 
         [$code, $output] = $this->doctor();
         $this->assertSame(0, $code, $output);
         $this->assertStringContainsString('does not deliver', $output);
+
+        $this->app['env'] = 'production';
+
+        [$code, $output] = $this->doctor();
+        $this->assertSame(1, $code, $output);
+        $this->assertStringContainsString('does not deliver', $output);
+    }
+
+    public function test_an_undefined_mailer_fails(): void
+    {
+        $this->persistentSetup();
+        config()->set('mail.default', 'missing');
+
+        [$code, $output] = $this->doctor();
+
+        $this->assertSame(1, $code, $output);
+        $this->assertStringContainsString('mail.mailers.missing is not configured', $output);
+    }
+
+    public function test_the_array_cache_fails_outside_tests(): void
+    {
+        config()->set('session.driver', 'file');
+        $this->app['env'] = 'local';
+
+        [$code, $output] = $this->doctor();
+
+        $this->assertSame(1, $code, $output);
+        $this->assertStringContainsString('loses codes between requests', $output);
+    }
+
+    public function test_the_null_session_warns(): void
+    {
+        $this->persistentSetup();
+        config()->set('session.driver', 'null');
+
+        [$code, $output] = $this->doctor();
+
+        $this->assertSame(0, $code, $output);
+        $this->assertStringContainsString('null driver forgets it', $output);
+    }
+
+    public function test_a_queue_connection_that_cannot_be_built_fails(): void
+    {
+        $this->persistentSetup();
+        config()->set('queue.connections.unknown', ['driver' => 'unknown']);
+        config()->set('queue.default', 'unknown');
+
+        [$code, $output] = $this->doctor();
+
+        $this->assertSame(1, $code, $output);
+        $this->assertStringContainsString('Could not create the queue connection', $output);
+    }
+
+    public function test_a_disabled_lockout_warns(): void
+    {
+        $this->persistentSetup();
+        config()->set('action-otp.throttle_seconds', 0);
+
+        [$code, $output] = $this->doctor();
+
+        $this->assertSame(0, $code, $output);
+        $this->assertStringContainsString('throttle_seconds is 0', $output);
+    }
+
+    public function test_a_failover_store_is_probed_at_its_first_store(): void
+    {
+        if (! class_exists(FailoverStore::class)) {
+            $this->markTestSkipped('The failover cache store needs Laravel 12 or later.');
+        }
+
+        $this->persistentSetup();
+        // A file store whose directory sits below a file cannot write, so the failover would fall back to array.
+        config()->set('cache.stores.broken', ['driver' => 'file', 'path' => __FILE__.'/cache', 'lock_path' => __FILE__.'/locks']);
+        config()->set('cache.stores.failover', ['driver' => 'failover', 'stores' => ['broken', 'array']]);
+        config()->set('cache.default', 'failover');
+
+        [$code, $output] = $this->doctor();
+
+        $this->assertSame(1, $code, $output);
+        $this->assertStringContainsString('Could not use the store', $output);
+        $this->assertStringContainsString('fallback [array]', $output);
+    }
+
+    public function test_send_to_skips_a_notification_without_mail(): void
+    {
+        $this->persistentSetup();
+        config()->set('action-otp.notification', SmsOnlyNotification::class);
+        Notification::fake();
+
+        [$code, $output] = $this->doctor(['--send-to' => 'ann@example.com']);
+
+        $this->assertSame(0, $code, $output);
+        $this->assertStringContainsString('sends on [vonage], not by mail', $output);
+        Notification::assertNothingSent();
     }
 
     public function test_the_null_queue_fails(): void
