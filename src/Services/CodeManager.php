@@ -2,6 +2,7 @@
 
 namespace Jtargosz\ActionOtp\Services;
 
+use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Notifications\Notification;
@@ -15,6 +16,7 @@ use Jtargosz\ActionOtp\Contracts\GeneratesCodes;
 use Jtargosz\ActionOtp\Contracts\ManagesCodes;
 use Jtargosz\ActionOtp\Contracts\StoresCodes;
 use Jtargosz\ActionOtp\Contracts\VerifiableAction;
+use Jtargosz\ActionOtp\Contracts\VerifiesExternalCodes;
 use Jtargosz\ActionOtp\Events\CodeFailed;
 use Jtargosz\ActionOtp\Events\CodeSent;
 use Jtargosz\ActionOtp\Events\CodeVerified;
@@ -38,7 +40,7 @@ use Throwable;
  *
  * @phpstan-import-type OtpRecord from StoresCodes
  */
-class CodeManager implements ManagesCodes
+class CodeManager implements ManagesCodes, VerifiesExternalCodes
 {
     protected ?string $identifier = null;
 
@@ -192,6 +194,38 @@ class CodeManager implements ManagesCodes
             }
 
             $this->consume($challengeHash);
+        } finally {
+            $lock->release();
+        }
+
+        return $this->run($record);
+    }
+
+    public function verifyWith(VerifiableAction $action, string $code, Closure $check): OtpResult
+    {
+        $identifierHash = $this->needHash();
+        $record = ['identifier' => $this->needIdentifier(), 'purpose' => $this->purpose, 'action' => $action];
+
+        $lock = $this->throttle->lock($identifierHash);
+
+        if ($lock === null) {
+            return OtpResult::of(OtpStatus::Throttled);
+        }
+
+        try {
+            if ($this->throttle->locked($identifierHash)) {
+                return OtpResult::of(OtpStatus::Throttled);
+            }
+
+            $code = trim($code);
+
+            if ($code === '' || $check($code) !== true) {
+                $this->fail($record);
+
+                return OtpResult::of(OtpStatus::Mismatch);
+            }
+
+            RollbackSafe::run(fn () => $this->throttle->reset($identifierHash));
         } finally {
             $lock->release();
         }
@@ -353,7 +387,7 @@ class CodeManager implements ManagesCodes
     }
 
     /**
-     * @param  OtpRecord  $record
+     * @param  array{identifier: string, purpose: string, action: VerifiableAction}  $record  a stored record, or the parts verifyWith() knows
      */
     protected function run(array $record): OtpResult
     {
@@ -365,7 +399,7 @@ class CodeManager implements ManagesCodes
     }
 
     /**
-     * @param  OtpRecord  $record
+     * @param  array{identifier: string, purpose: string, action: VerifiableAction}  $record
      */
     protected function verified(array $record, mixed $payload): void
     {
@@ -373,7 +407,7 @@ class CodeManager implements ManagesCodes
     }
 
     /**
-     * @param  OtpRecord  $record
+     * @param  array{identifier: string, purpose: string}  $record
      */
     protected function fail(array $record): void
     {

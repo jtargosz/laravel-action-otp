@@ -43,6 +43,8 @@ class BoostGuidelinesTest extends TestCase
             'withChallenge()` when verifying',
             'docs/recipes/starter-kits.md',
             'docs/recipes/confirm-with-a-code.md',
+            '->verifyWith(',
+            'AuthenticatorApp::fortify(',
         ] as $expected) {
             $this->assertStringContainsString($expected, $text);
         }

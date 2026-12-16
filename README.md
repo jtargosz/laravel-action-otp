@@ -45,7 +45,7 @@ $result = ActionOtp::to($email)->for('password-reset')->verify($code);
 | Bound to | Session or challenge token | IP and user agent | Session | Nothing |
 | UI | Blade components and default pages | Livewire component | Starter kit pages | None |
 
-This is not TOTP (authenticator apps) and not a replacement for passkeys.
+This package does not set up authenticator apps and is not a replacement for passkeys. If Fortify already set up an app for two-factor login, its codes can [confirm actions too](#codes-from-an-authenticator-app).
 
 ## Requirements
 
@@ -176,6 +176,7 @@ Every call starts with `to()`, which scopes the code to one identifier (email, p
 | `peek($code)` | Checks the code without running `handle()` and without deleting it | `matched`, `mismatch`, `empty`, `expired`, `throttled` |
 | `resend()` | New code (and link) for the pending action, same challenge | `sent`, `empty`, or `throttled` during cooldown or lockout |
 | `clear()` | Deletes the pending code. Counters, lockout and cooldown stay | void |
+| `verifyWith($action, $code, $check)` | Sends nothing. Runs `handle()` once when `$check($code)` returns true, for example for an [authenticator app](#codes-from-an-authenticator-app) | `verified` + `payload`, or `mismatch`, `throttled` |
 
 Codes are strings. `012345` stays `012345`, whitespace is trimmed, and letter codes are case-insensitive.
 
@@ -258,6 +259,31 @@ class ChangeEmailAction implements VerifiableAction { /* ... */ }
 | `#[AnyDevice]` | session binding, see below |
 
 `#[AnyDevice]` lets the code and link work from any device, without the session or token. Use it only for low risk actions, such as confirming a newsletter address. Whoever triggers a send for an identifier replaces its pending `AnyDevice` action, so the owner could end up confirming an action someone else started. Never use it for password resets, email changes or anything that grants access.
+
+## Codes from an authenticator app
+
+A user who turned on two-factor login already has an authenticator app. `verifyWith()` lets that app confirm an action instead of a sent code. Nothing is sent and nothing is stored: the action runs once when the check accepts the code. Wrong codes count towards the same lockout as sent codes of that identifier, and a locked identifier never reaches the check.
+
+With Fortify, `AuthenticatorApp::fortify($user)` returns the check, or null when the user has no app set up:
+
+```php
+use Jtargosz\ActionOtp\Facades\ActionOtp;
+use Jtargosz\ActionOtp\Support\AuthenticatorApp;
+
+$otp = ActionOtp::to($user->id)->for('delete-account');
+$check = AuthenticatorApp::fortify($user);
+$code = $request->string('code')->value();
+
+$result = $check === null
+    ? $otp->verify($code) // no app: the code that send() mailed before
+    : $otp->verifyWith(new DeleteAccount($user), $code, $check);
+```
+
+Fortify's check rejects a code that was already used, also one used to log in, and every older code. The user model needs Fortify's `TwoFactorAuthenticatable` trait. When Fortify asks to confirm the setup (`'confirm' => true`, as in the starter kits), an app that was never confirmed does not count.
+
+Any other check works too, for example an SMS service that keeps its own codes: `fn (string $code): bool => $sms->check($user->phone, $code)`. Only `true` accepts the code. For an authenticator app, let the check reject used codes, as Fortify does, or a code seen over the shoulder works again within its 30 seconds.
+
+An app accepts about three codes at a time (the current one and its neighbours), so guessing is easier than with a sent code. The lockout of `max_attempts` and `throttle_seconds` applies, lower `max_attempts` for actions that matter. The [confirm with a code recipe](docs/recipes/confirm-with-a-code.md#optional-confirm-with-the-authenticator-app) uses the app in the starter kits.
 
 ## Examples
 

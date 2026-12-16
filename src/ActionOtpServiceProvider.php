@@ -16,6 +16,7 @@ use Jtargosz\ActionOtp\Console\MakeOtpActionCommand;
 use Jtargosz\ActionOtp\Contracts\GeneratesCodes;
 use Jtargosz\ActionOtp\Contracts\ManagesCodes;
 use Jtargosz\ActionOtp\Contracts\StoresCodes;
+use Jtargosz\ActionOtp\Contracts\VerifiesExternalCodes;
 use Jtargosz\ActionOtp\Contracts\VerifyResponse;
 use Jtargosz\ActionOtp\Http\Middleware\RequireOtpConfirmation;
 use Jtargosz\ActionOtp\Http\Responses\DefaultVerifyResponse;
@@ -48,6 +49,7 @@ class ActionOtpServiceProvider extends ServiceProvider
 
         $this->app->alias('action-otp', CodeManager::class);
         $this->app->alias('action-otp', ManagesCodes::class);
+        $this->app->alias('action-otp', VerifiesExternalCodes::class);
 
         $this->app->singletonIf(VerifyResponse::class, DefaultVerifyResponse::class);
 

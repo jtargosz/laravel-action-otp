@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.0 - 2026-12-16
+
+Added:
+- `verifyWith($action, $code, $check)` confirms an action with a code that something else checks, such as an authenticator app or an SMS service with its own codes. Nothing is sent: the action runs once when `$check($code)` returns `true`. Wrong codes count towards the same lockout as sent codes of the identifier, and a locked identifier never reaches the check. `CodeVerified`, `CodeFailed` and `ActionOtp::fake()` work as with sent codes
+- `AuthenticatorApp::fortify($user)` returns the check for the authenticator app of Fortify's two-factor login, or null when the user has no confirmed app. Fortify rejects a code that was already used, also one used to log in
+- The method is in the new `Contracts\VerifiesExternalCodes` interface, which the manager implements and the container resolves. `ManagesCodes` is unchanged, so own implementations of it keep working
+- The confirm with a code recipe lets a user with two-factor login type the code from the app instead of asking for an email. Checked in the Livewire starter kit on Laravel 13.47 with Fortify 1.45
+
 ## 2.5.1 - 2026-12-15
 
 Fixes in `action-otp:doctor`:

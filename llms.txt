@@ -1,6 +1,6 @@
 # laravel-action-otp
 
-Confirm any action with a one-time code sent by mail or SMS. Package jtargosz/laravel-action-otp 2.x, PHP 8.3+, Laravel 11.57+, 12.32+ or 13. Facade Jtargosz\ActionOtp\Facades\ActionOtp. Not TOTP, not passkeys, not a ready-made login screen. Full docs: README.md.
+Confirm any action with a one-time code sent by mail or SMS. Package jtargosz/laravel-action-otp 2.x, PHP 8.3+, Laravel 11.57+, 12.32+ or 13. Facade Jtargosz\ActionOtp\Facades\ActionOtp. Not a TOTP generator, not passkeys, not a ready-made login screen; verifyWith() can accept codes from an authenticator app that Fortify or Filament checks. Full docs: README.md.
 
 ## Install
 
@@ -29,6 +29,8 @@ ActionOtp::to(string|int $identifier)   scope to an identifier
 ->peek(string $code): matched (code kept, handle() not run) | empty | mismatch | expired | throttled
 ->resend(): sent (new code, same challenge) | empty | throttled
 ->clear(): void   deletes the pending code only
+->verifyWith(VerifiableAction $action, string $code, Closure $check): verified + payload | mismatch | throttled   sends nothing; runs handle() once when $check($code) === true; wrong codes share the lockout with sent codes
+  Fortify: Jtargosz\ActionOtp\Support\AuthenticatorApp::fortify($user) returns the check (rejects reused codes), or null when the user has no confirmed app
 
 OtpResult: status (OtpStatus), message (translated), payload, challenge; ok(), found(), toArray().
 OtpStatus: sent, matched, verified, empty, mismatch, throttled, expired, device_mismatch.

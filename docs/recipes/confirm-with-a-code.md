@@ -468,6 +468,87 @@ class ConfirmWithCodeTest extends TestCase
 }
 ```
 
+## Optional: confirm with the authenticator app
+
+A user who turned on two-factor login can type the code from the authenticator app into the same field, without an email. Needs laravel-action-otp 2.6 or later. Only the controller changes, so the pages of all three kits stay as above. Checked with the tests below in the Livewire kit on Laravel 13.47 and Fortify 1.45. The React and Vue kits use the same controller.
+
+In `ConfirmWithCodeController`, remember that the user asked for an email, and check the app code otherwise:
+
+```php
+use Jtargosz\ActionOtp\Support\AuthenticatorApp;
+
+// ...
+
+    public function sendCode(Request $request): RedirectResponse
+    {
+        // ... as above, then before the redirect:
+        $request->session()->put('confirm-password.emailed', true);
+
+        return back()->with('status', __('We sent a code to :email.', ['email' => $user->email]));
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $request->validate(['code' => ['required', 'string']]);
+
+        $user = $request->user();
+        $code = $request->string('code')->value();
+        $otp = ActionOtp::to($user->id)->for('confirm-password');
+        $check = AuthenticatorApp::fortify($user);
+
+        // With two-factor login on, the field takes the code from the app, unless the user asked for an email.
+        $result = $check !== null && ! $request->session()->has('confirm-password.emailed')
+            ? $otp->verifyWith(new ConfirmIdentityAction, $code, $check)
+            : $otp->verify($code);
+
+        if (! $result->ok()) {
+            return back()->withErrors(['code' => $result->message]);
+        }
+
+        $request->session()->forget('confirm-password.emailed');
+        $request->session()->passwordConfirmed();
+
+        return redirect()->intended(Fortify::redirects('password-confirmation'));
+    }
+```
+
+`AuthenticatorApp::fortify()` returns null when the user has no confirmed app, so those users get the emailed code as before. Fortify rejects an app code that was already used, also one used to log in. Wrong app codes and wrong emailed codes share the lockout.
+
+A test for `ConfirmWithCodeTest`:
+
+```php
+use PragmaRX\Google2FA\Google2FA;
+
+// ...
+
+    public function test_the_authenticator_app_confirms_the_password(): void
+    {
+        $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
+
+        $google2fa = app(Google2FA::class);
+        $secret = $google2fa->generateSecretKey();
+        $user = User::factory()->create([
+            'two_factor_secret' => encrypt($secret),
+            'two_factor_confirmed_at' => now(),
+        ]);
+        $code = $google2fa->getCurrentOtp($secret);
+
+        $this->actingAs($user)
+            ->get(route('security.edit'))
+            ->assertRedirect(route('password.confirm'));
+
+        $this->post(route('password.confirm.verify'), ['code' => $code])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('security.edit'));
+
+        $this->get(route('security.edit'))->assertOk();
+
+        // The same app code does not work twice.
+        $this->post(route('password.confirm.verify'), ['code' => $code])
+            ->assertSessionHasErrors('code');
+    }
+```
+
 ## Notes
 
 - During the send cooldown, and after too many wrong codes, `send()` returns `throttled` with the message "Too many attempts. Try again later." Check for `OtpStatus::Throttled` if you want your own text for the cooldown.

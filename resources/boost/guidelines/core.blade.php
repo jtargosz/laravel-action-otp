@@ -14,6 +14,7 @@ Runs an action class once, only after the user types the one-time code sent by m
 - Never put `#[AnyDevice]` on login, password reset, email change or anything that grants access.
 - Use a persistent cache store with locks (file, database, redis, memcached), not array or null. Run `php artisan action-otp:doctor` to check the setup.
 - Statuses: sent, matched, verified, empty, mismatch, throttled, expired, device_mismatch. `$result->ok()` is true only for verified.
+- For users with an authenticator app, `verifyWith($action, $code, $check)` sends nothing and runs the action when `$check($code)` returns true. With Fortify, `AuthenticatorApp::fortify($user)` gives the check (null without a confirmed app). Do not write your own TOTP check without rejecting used codes.
 
 ### Examples
 
@@ -71,6 +72,19 @@ $result = ActionOtp::to($email)->for('login')->withChallenge($request->input('ch
 ActionOtp::routes();
 
 Route::delete('/account', DeleteAccountController::class)->middleware(['auth', 'otp.confirm']);
+</code-snippet>
+@endverbatim
+
+@verbatim
+<code-snippet name="Code from the authenticator app (Fortify two-factor)" lang="php">
+use Jtargosz\ActionOtp\Support\AuthenticatorApp;
+
+$otp = ActionOtp::to($user->id)->for('delete-account');
+$check = AuthenticatorApp::fortify($user);
+
+$result = $check === null
+    ? $otp->verify($code) // no app: the code that send() mailed before
+    : $otp->verifyWith(new DeleteAccountAction($user), $code, $check);
 </code-snippet>
 @endverbatim
 

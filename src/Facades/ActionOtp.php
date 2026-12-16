@@ -9,6 +9,7 @@ use Jtargosz\ActionOtp\Contracts\GeneratesCodes;
 use Jtargosz\ActionOtp\Contracts\ManagesCodes;
 use Jtargosz\ActionOtp\Contracts\StoresCodes;
 use Jtargosz\ActionOtp\Contracts\VerifiableAction;
+use Jtargosz\ActionOtp\Contracts\VerifiesExternalCodes;
 use Jtargosz\ActionOtp\Http\RouteRegistrar;
 use Jtargosz\ActionOtp\Services\CodeManager;
 use Jtargosz\ActionOtp\Services\SessionChallenges;
@@ -19,11 +20,12 @@ use Jtargosz\ActionOtp\Testing\ActionOtpFake;
 use Jtargosz\ActionOtp\Testing\FixedCodeGenerator;
 
 /**
- * @method static ManagesCodes to(string|int $identifier)
- * @method static ManagesCodes for(string $purpose)
- * @method static ManagesCodes withChallenge(?string $challenge)
+ * @method static ManagesCodes&VerifiesExternalCodes to(string|int $identifier)
+ * @method static ManagesCodes&VerifiesExternalCodes for(string $purpose)
+ * @method static ManagesCodes&VerifiesExternalCodes withChallenge(?string $challenge)
  * @method static OtpResult send(VerifiableAction $action, object $notifiable)
  * @method static OtpResult verify(string $code)
+ * @method static OtpResult verifyWith(VerifiableAction $action, string $code, Closure $check)
  * @method static OtpResult peek(string $code)
  * @method static OtpResult resend()
  * @method static void clear()
